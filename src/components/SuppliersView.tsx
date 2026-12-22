@@ -234,8 +234,8 @@ export default function SuppliersView({
       </div>
 
       {/* Filters Row */}
-      <div style={{ display: 'flex', gap: 10, flexWrap: 'wrap' }}>
-        <div className="input-icon-wrap" style={{ flex: '1 1 220px' }}>
+      <div className="filter-bar">
+        <div className="input-icon-wrap" style={{ flex: '1 1 200px' }}>
           <Search size={16} className="input-icon-left" />
           <input
             className="input"
@@ -246,7 +246,7 @@ export default function SuppliersView({
         </div>
         <select
           className="select"
-          style={{ width: 155 }}
+          style={{ flex: '1 1 135px', width: 'auto' }}
           value={balanceFilter}
           onChange={(e) => setBalanceFilter(e.target.value as typeof balanceFilter)}
         >
@@ -257,7 +257,7 @@ export default function SuppliersView({
         </select>
         <select
           className="select"
-          style={{ width: 150 }}
+          style={{ flex: '1 1 135px', width: 'auto' }}
           value={catFilter}
           onChange={(e) => setCatFilter(e.target.value)}
         >
@@ -270,7 +270,7 @@ export default function SuppliersView({
         </select>
         <select
           className="select"
-          style={{ width: 150 }}
+          style={{ flex: '1 1 135px', width: 'auto' }}
           value={sortBy}
           onChange={(e) => setSortBy(e.target.value as typeof sortBy)}
         >

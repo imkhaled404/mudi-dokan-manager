@@ -251,25 +251,24 @@ export default function SalesListView({ data, onOpenReminder }: SalesListViewPro
       {/* Date Navigator or Custom Picker */}
       {rangeMode === 'custom' ? (
         <div className="date-nav-bar" style={{ flexWrap: 'wrap' }}>
-          <div style={{ display: 'flex', alignItems: 'center', gap: 10, flexWrap: 'wrap' }}>
-            <span style={{ fontSize: 13.5, fontWeight: 600 }}>শুরু:</span>
+          <div style={{ display: 'flex', alignItems: 'center', gap: 8, flexWrap: 'wrap', width: '100%' }}>
             <input
               type="date"
               className="input"
-              style={{ width: 170 }}
+              style={{ flex: '1 1 130px', width: 'auto' }}
               value={customFrom}
               onChange={(e) => setCustomFrom(e.target.value)}
             />
-            <span style={{ fontSize: 13.5, fontWeight: 600 }}>শেষ:</span>
+            <span style={{ fontSize: 13, fontWeight: 600 }}>থেকে</span>
             <input
               type="date"
               className="input"
-              style={{ width: 170 }}
+              style={{ flex: '1 1 130px', width: 'auto' }}
               value={customTo}
               onChange={(e) => setCustomTo(e.target.value)}
             />
           </div>
-          <span style={{ fontSize: 13, color: 'var(--text-muted)' }}>{titleLabel}</span>
+          <span style={{ fontSize: 12.5, color: 'var(--text-muted)' }}>{titleLabel}</span>
         </div>
       ) : (
         <div className="date-nav-bar">

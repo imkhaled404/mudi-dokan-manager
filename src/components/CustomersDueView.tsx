@@ -182,11 +182,13 @@ export default function CustomersDueView({
         <div
           className="card"
           style={{
-            padding: '12px 16px',
-            display: 'inline-flex',
+            padding: '12px 14px',
+            display: 'flex',
             alignItems: 'center',
-            gap: 14,
+            justifyContent: 'space-between',
+            gap: 12,
             flexWrap: 'wrap',
+            flex: '1 1 280px',
           }}
         >
           <div style={{ display: 'flex', alignItems: 'center', gap: 10 }}>
@@ -195,7 +197,7 @@ export default function CustomersDueView({
             </span>
             <div>
               <div style={{ fontSize: 12, color: 'var(--text-muted)' }}>মোট আদায়যোগ্য</div>
-              <strong style={{ fontSize: 20, color: 'var(--amber)' }}>
+              <strong style={{ fontSize: 19, color: 'var(--amber)' }}>
                 {formatTaka(totalReceivable)}
               </strong>
             </div>
@@ -218,7 +220,7 @@ export default function CustomersDueView({
           </div>
         </div>
 
-        <div style={{ display: 'flex', gap: 10, flexWrap: 'wrap' }}>
+        <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap', flex: '1 1 260px', justifyContent: 'flex-end' }}>
           {allDueCustomers.length > 0 && (
             <button
               id="bulk-due-reminder-btn"

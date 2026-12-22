@@ -205,11 +205,11 @@ export default function ExpensesView({
           </div>
 
           {timeFilter === 'custom' && (
-            <div style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
+            <div style={{ display: 'flex', alignItems: 'center', gap: 8, width: '100%', flexWrap: 'wrap' }}>
               <input
                 type="date"
                 className="input"
-                style={{ width: 155 }}
+                style={{ flex: '1 1 130px', width: 'auto' }}
                 value={customFrom}
                 onChange={(e) => setCustomFrom(e.target.value)}
               />
@@ -217,7 +217,7 @@ export default function ExpensesView({
               <input
                 type="date"
                 className="input"
-                style={{ width: 155 }}
+                style={{ flex: '1 1 130px', width: 'auto' }}
                 value={customTo}
                 onChange={(e) => setCustomTo(e.target.value)}
               />

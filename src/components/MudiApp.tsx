@@ -399,7 +399,7 @@ export default function MudiApp({ onLoggedOut, onExitImpersonation }: MudiAppPro
               onClick={() => navigateTo('pos')}
             >
               <ShoppingCart size={15} />
-              <span>নতুন বিক্রি</span>
+              <span>বিক্রি</span>
             </button>
 
             {/* Notifications */}
@@ -421,111 +421,124 @@ export default function MudiApp({ onLoggedOut, onExitImpersonation }: MudiAppPro
               </button>
 
               {notifOpen && (
-                <div className="popover">
+                <>
                   <div
+                    onClick={() => setNotifOpen(false)}
                     style={{
-                      padding: '12px 16px',
-                      borderBottom: '1px solid var(--border)',
-                      display: 'flex',
-                      justifyContent: 'space-between',
-                      alignItems: 'center',
+                      position: 'fixed',
+                      inset: 0,
+                      zIndex: 55,
+                      background: 'transparent',
                     }}
-                  >
-                    <strong>নোটিফিকেশন ও অ্যালার্ট</strong>
-                    <button onClick={() => setNotifOpen(false)}>
-                      <X size={16} />
-                    </button>
-                  </div>
-                  <div style={{ maxHeight: 340, overflowY: 'auto' }}>
-                    {alerts.lowStock.length > 0 && (
-                      <div
-                        style={{
-                          padding: '12px 16px',
-                          borderBottom: '1px solid var(--border)',
-                          cursor: 'pointer',
-                        }}
-                        onClick={() => navigateTo('inventory')}
-                      >
-                        <div style={{ display: 'flex', alignItems: 'center', gap: 8, fontWeight: 600, color: 'var(--red)' }}>
-                          <AlertTriangle size={15} />
-                          {toBnDigits(alerts.lowStock.length)}টি পণ্যের স্টক কম
+                  />
+                  <div className="popover">
+                    <div
+                      style={{
+                        padding: '12px 16px',
+                        borderBottom: '1px solid var(--border)',
+                        display: 'flex',
+                        justifyContent: 'space-between',
+                        alignItems: 'center',
+                      }}
+                    >
+                      <strong>নোটিফিকেশন ও অ্যালার্ট</strong>
+                      <button onClick={() => setNotifOpen(false)} aria-label="বন্ধ করুন">
+                        <X size={16} />
+                      </button>
+                    </div>
+                    <div style={{ maxHeight: 360, overflowY: 'auto' }}>
+                      {alerts.lowStock.length > 0 && (
+                        <div
+                          style={{
+                            padding: '12px 16px',
+                            borderBottom: '1px solid var(--border)',
+                            cursor: 'pointer',
+                          }}
+                          onClick={() => navigateTo('inventory')}
+                        >
+                          <div style={{ display: 'flex', alignItems: 'center', gap: 8, fontWeight: 600, color: 'var(--red)' }}>
+                            <AlertTriangle size={15} />
+                            {toBnDigits(alerts.lowStock.length)}টি পণ্যের স্টক কম
+                          </div>
+                          <div style={{ fontSize: 12.5, color: 'var(--text-muted)', marginTop: 2 }}>
+                            {alerts.lowStock.map((p) => p.name).join(', ')}
+                          </div>
                         </div>
-                        <div style={{ fontSize: 12.5, color: 'var(--text-muted)', marginTop: 2 }}>
-                          {alerts.lowStock.map((p) => p.name).join(', ')}
-                        </div>
-                      </div>
-                    )}
+                      )}
 
-                    {alerts.overdueCustomers.length > 0 && (
-                      <div style={{ padding: '12px 16px', borderBottom: '1px solid var(--border)' }}>
-                        <div style={{ fontWeight: 600, color: 'var(--amber)' }}>
-                          {toBnDigits(alerts.overdueCustomers.length)} জন ক্রেতার বাকির তারিখ পেরিয়েছে
-                        </div>
-                        <div style={{ display: 'flex', flexDirection: 'column', gap: 6, marginTop: 8 }}>
-                          {alerts.overdueCustomers.slice(0, 3).map((c) => (
-                            <div
-                              key={c.id}
-                              style={{
-                                display: 'flex',
-                                justifyContent: 'space-between',
-                                alignItems: 'center',
-                                fontSize: 12.5,
-                              }}
-                            >
-                              <span>
-                                {c.name} ({formatTaka(c.currentDue)})
-                              </span>
-                              <button
-                                className="btn btn-whatsapp btn-xs"
-                                onClick={() => {
-                                  setNotifOpen(false);
-                                  setReminderCustomer(c);
+                      {alerts.overdueCustomers.length > 0 && (
+                        <div style={{ padding: '12px 16px', borderBottom: '1px solid var(--border)' }}>
+                          <div style={{ fontWeight: 600, color: 'var(--amber)' }}>
+                            {toBnDigits(alerts.overdueCustomers.length)} জন ক্রেতার বাকির তারিখ পেরিয়েছে
+                          </div>
+                          <div style={{ display: 'flex', flexDirection: 'column', gap: 8, marginTop: 8 }}>
+                            {alerts.overdueCustomers.slice(0, 3).map((c) => (
+                              <div
+                                key={c.id}
+                                style={{
+                                  display: 'flex',
+                                  justifyContent: 'space-between',
+                                  alignItems: 'center',
+                                  gap: 8,
+                                  fontSize: 12.5,
                                 }}
                               >
-                                <MessageCircle size={12} />
-                                মেসেজ
-                              </button>
+                                <span style={{ minWidth: 0, overflow: 'hidden', textOverflow: 'ellipsis' }}>
+                                  {c.name} ({formatTaka(c.currentDue)})
+                                </span>
+                                <button
+                                  className="btn btn-whatsapp btn-xs"
+                                  style={{ flexShrink: 0 }}
+                                  onClick={() => {
+                                    setNotifOpen(false);
+                                    setReminderCustomer(c);
+                                  }}
+                                >
+                                  <MessageCircle size={12} />
+                                  মেসেজ
+                                </button>
+                              </div>
+                            ))}
+                          </div>
+                        </div>
+                      )}
+
+                      {alerts.overdueSuppliers.length > 0 && (
+                        <div
+                          style={{
+                            padding: '12px 16px',
+                            borderBottom: '1px solid var(--border)',
+                            cursor: 'pointer',
+                          }}
+                          onClick={() => navigateTo('suppliers')}
+                        >
+                          <div style={{ fontWeight: 600, color: 'var(--red)' }}>
+                            {toBnDigits(alerts.overdueSuppliers.length)} জন সরবরাহকারীর পরিশোধের তারিখ পেরিয়েছে
+                          </div>
+                        </div>
+                      )}
+
+                      {alerts.scheduledReminders.length > 0 && (
+                        <div style={{ padding: '12px 16px' }}>
+                          <div style={{ fontWeight: 600, color: 'var(--green)', marginBottom: 4 }}>
+                            শিডিউল করা বকেয়া রিমাইন্ডার ({toBnDigits(alerts.scheduledReminders.length)})
+                          </div>
+                          {alerts.scheduledReminders.slice(0, 3).map((r) => (
+                            <div key={r.id} style={{ fontSize: 12.5, color: 'var(--text-secondary)', marginTop: 3 }}>
+                              • {r.customerName} — তারিখ: {formatBnDateShort(r.remindFromDate)}
                             </div>
                           ))}
                         </div>
-                      </div>
-                    )}
+                      )}
 
-                    {alerts.overdueSuppliers.length > 0 && (
-                      <div
-                        style={{
-                          padding: '12px 16px',
-                          borderBottom: '1px solid var(--border)',
-                          cursor: 'pointer',
-                        }}
-                        onClick={() => navigateTo('suppliers')}
-                      >
-                        <div style={{ fontWeight: 600, color: 'var(--red)' }}>
-                          {toBnDigits(alerts.overdueSuppliers.length)} জন সরবরাহকারীর পরিশোধের তারিখ পেরিয়েছে
+                      {alerts.count === 0 && (
+                        <div style={{ padding: 24, textAlign: 'center', color: 'var(--text-muted)', fontSize: 13.5 }}>
+                          সবকিছু ঠিকঠাক আছে! কোনো জরুরি অ্যালার্ট নেই।
                         </div>
-                      </div>
-                    )}
-
-                    {alerts.scheduledReminders.length > 0 && (
-                      <div style={{ padding: '12px 16px' }}>
-                        <div style={{ fontWeight: 600, color: 'var(--green)', marginBottom: 4 }}>
-                          শিডিউল করা বকেয়া রিমাইন্ডার ({toBnDigits(alerts.scheduledReminders.length)})
-                        </div>
-                        {alerts.scheduledReminders.slice(0, 3).map((r) => (
-                          <div key={r.id} style={{ fontSize: 12.5, color: 'var(--text-secondary)', marginTop: 3 }}>
-                            • {r.customerName} — তারিখ: {formatBnDateShort(r.remindFromDate)}
-                          </div>
-                        ))}
-                      </div>
-                    )}
-
-                    {alerts.count === 0 && (
-                      <div style={{ padding: 24, textAlign: 'center', color: 'var(--text-muted)', fontSize: 13.5 }}>
-                        সবকিছু ঠিকঠাক আছে! কোনো জরুরি অ্যালার্ট নেই।
-                      </div>
-                    )}
+                      )}
+                    </div>
                   </div>
-                </div>
+                </>
               )}
             </div>
 
@@ -568,57 +581,63 @@ export default function MudiApp({ onLoggedOut, onExitImpersonation }: MudiAppPro
               </button>
 
               {profileMenuOpen && (
-                <div className="popover popover-sm">
-                  <div style={{ padding: '12px 14px', borderBottom: '1px solid var(--border)' }}>
-                    <strong style={{ display: 'block', fontSize: 14 }}>{data.profile.ownerName}</strong>
-                    <span style={{ fontSize: 12, color: 'var(--text-muted)' }}>
-                      {data.profile.shopName}
-                    </span>
+                <>
+                  <div
+                    onClick={() => setProfileMenuOpen(false)}
+                    style={{ position: 'fixed', inset: 0, zIndex: 55, background: 'transparent' }}
+                  />
+                  <div className="popover popover-sm">
+                    <div style={{ padding: '12px 14px', borderBottom: '1px solid var(--border)' }}>
+                      <strong style={{ display: 'block', fontSize: 14 }}>{data.profile.ownerName}</strong>
+                      <span style={{ fontSize: 12, color: 'var(--text-muted)' }}>
+                        {data.profile.shopName}
+                      </span>
+                    </div>
+                    <div style={{ padding: 6, display: 'flex', flexDirection: 'column', gap: 2 }}>
+                      <button
+                        className="btn btn-outline btn-sm"
+                        style={{ justifyContent: 'flex-start', border: 'none' }}
+                        onClick={() => {
+                          setProfileMenuOpen(false);
+                          setProfileModal('profile');
+                        }}
+                      >
+                        <User size={15} />
+                        প্রোফাইল ও দোকান
+                      </button>
+                      <button
+                        className="btn btn-outline btn-sm"
+                        style={{ justifyContent: 'flex-start', border: 'none' }}
+                        onClick={() => {
+                          setProfileMenuOpen(false);
+                          setProfileModal('plan');
+                        }}
+                      >
+                        <Layers size={15} />
+                        প্যাকেজ ও বিল
+                      </button>
+                      <button
+                        className="btn btn-outline btn-sm"
+                        style={{ justifyContent: 'flex-start', border: 'none' }}
+                        onClick={() => {
+                          setProfileMenuOpen(false);
+                          setProfileModal('password');
+                        }}
+                      >
+                        <KeyRound size={15} />
+                        পাসওয়ার্ড পরিবর্তন
+                      </button>
+                      <button
+                        className="btn btn-outline btn-sm"
+                        style={{ justifyContent: 'flex-start', border: 'none', color: 'var(--red)' }}
+                        onClick={handleLogout}
+                      >
+                        <LogOut size={15} />
+                        লগআউট
+                      </button>
+                    </div>
                   </div>
-                  <div style={{ padding: 6, display: 'flex', flexDirection: 'column', gap: 2 }}>
-                    <button
-                      className="btn btn-outline btn-sm"
-                      style={{ justifyContent: 'flex-start', border: 'none' }}
-                      onClick={() => {
-                        setProfileMenuOpen(false);
-                        setProfileModal('profile');
-                      }}
-                    >
-                      <User size={15} />
-                      প্রোফাইল ও দোকান
-                    </button>
-                    <button
-                      className="btn btn-outline btn-sm"
-                      style={{ justifyContent: 'flex-start', border: 'none' }}
-                      onClick={() => {
-                        setProfileMenuOpen(false);
-                        setProfileModal('plan');
-                      }}
-                    >
-                      <Layers size={15} />
-                      প্যাকেজ ও বিল
-                    </button>
-                    <button
-                      className="btn btn-outline btn-sm"
-                      style={{ justifyContent: 'flex-start', border: 'none' }}
-                      onClick={() => {
-                        setProfileMenuOpen(false);
-                        setProfileModal('password');
-                      }}
-                    >
-                      <KeyRound size={15} />
-                      পাসওয়ার্ড পরিবর্তন
-                    </button>
-                    <button
-                      className="btn btn-outline btn-sm"
-                      style={{ justifyContent: 'flex-start', border: 'none', color: 'var(--red)' }}
-                      onClick={handleLogout}
-                    >
-                      <LogOut size={15} />
-                      লগআউট
-                    </button>
-                  </div>
-                </div>
+                </>
               )}
             </div>
           </div>

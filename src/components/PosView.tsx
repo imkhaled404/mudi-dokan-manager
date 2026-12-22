@@ -246,10 +246,12 @@ export default function PosView({
         <div
           className="card"
           style={{
-            padding: '12px 16px',
+            padding: '10px 14px',
             display: 'flex',
             alignItems: 'center',
             justifyContent: 'space-between',
+            flexWrap: 'wrap',
+            gap: 8,
           }}
         >
           <span style={{ fontSize: 13, color: 'var(--text-muted)' }}>
