@@ -22,6 +22,7 @@ export async function PATCH(req: Request) {
     const rocketNumber = String(body.rocketNumber || '').trim().slice(0, 32);
     const supportPhone = String(body.supportPhone || '').trim().slice(0, 32);
     const paymentInstruction = String(body.paymentInstruction || '').trim().slice(0, 400);
+    const registrationFee = Math.max(0, Number(body.registrationFee ?? 100));
 
     await query(
       `UPDATE platform_settings
@@ -32,6 +33,7 @@ export async function PATCH(req: Request) {
            rocket_number = $5,
            support_phone = $6,
            payment_instruction = $7,
+           registration_fee = $8,
            updated_at = NOW()
        WHERE id = 1`,
       [
@@ -42,6 +44,7 @@ export async function PATCH(req: Request) {
         rocketNumber,
         supportPhone,
         paymentInstruction,
+        registrationFee,
       ]
     );
 

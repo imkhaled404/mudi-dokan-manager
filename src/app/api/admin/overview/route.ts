@@ -18,7 +18,7 @@ export async function GET() {
   }
 
   try {
-    const [adminRes, shopsRes, paymentsRes, platformRes, payReqRes, auditRes] = await Promise.all([
+    const [adminRes, shopsRes, paymentsRes, platformRes, payReqRes, regRes, auditRes] = await Promise.all([
       query('SELECT id, username, full_name FROM super_admins WHERE id = $1 LIMIT 1', [
         adminSession.userId,
       ]),
@@ -51,6 +51,14 @@ export async function GET() {
         FROM payment_requests pr
         LEFT JOIN shop_settings s ON s.id = pr.shop_id
         ORDER BY CASE WHEN pr.status = 'pending' THEN 0 ELSE 1 END, pr.created_at DESC
+        LIMIT 100
+      `),
+      query(`
+        SELECT id, shop_name, owner_name, shop_phone, shop_address, desired_username,
+               reg_fee, payment_method, sender_phone, trx_id, note, status, admin_note,
+               created_shop_id, created_at, reviewed_at
+        FROM shop_registrations
+        ORDER BY CASE WHEN status = 'pending' THEN 0 ELSE 1 END, created_at DESC
         LIMIT 100
       `),
       query(`
@@ -118,6 +126,7 @@ export async function GET() {
       paymentInstruction:
         pRow.payment_instruction ||
         'বিকাশ বা নগদে নির্ধারিত মাসিক ফি পাঠিয়ে নিচে আপনার প্রেরক নম্বর ও ট্রানজেকশন আইডি (TrxID) জমা দিন।',
+      registrationFee: Number(pRow.registration_fee ?? 100),
     };
 
     const paymentRequests: PaymentRequest[] = payReqRes.rows.map((r) => ({
@@ -134,6 +143,25 @@ export async function GET() {
       note: r.note || '',
       status: r.status,
       adminNote: r.admin_note || '',
+      createdAt: new Date(r.created_at).toISOString(),
+      reviewedAt: r.reviewed_at ? new Date(r.reviewed_at).toISOString() : null,
+    }));
+
+    const shopRegistrations = regRes.rows.map((r) => ({
+      id: r.id,
+      shopName: r.shop_name,
+      ownerName: r.owner_name,
+      shopPhone: r.shop_phone,
+      shopAddress: r.shop_address || '',
+      desiredUsername: r.desired_username,
+      regFee: Number(r.reg_fee ?? 100),
+      paymentMethod: r.payment_method,
+      senderPhone: r.sender_phone,
+      trxId: r.trx_id,
+      note: r.note || '',
+      status: r.status as 'pending' | 'approved' | 'rejected',
+      adminNote: r.admin_note || '',
+      createdShopId: r.created_shop_id,
       createdAt: new Date(r.created_at).toISOString(),
       reviewedAt: r.reviewed_at ? new Date(r.reviewed_at).toISOString() : null,
     }));
@@ -164,6 +192,9 @@ export async function GET() {
       (s) => s.monthlyFee > 0 && s.billingStatus !== 'paid'
     ).length;
     const pendingRequestsCount = paymentRequests.filter((r) => r.status === 'pending').length;
+    const pendingRegistrationsCount = shopRegistrations.filter(
+      (r) => r.status === 'pending'
+    ).length;
 
     const payload: AdminOverviewData = {
       admin: {
@@ -175,6 +206,7 @@ export async function GET() {
       payments,
       platformSettings,
       paymentRequests,
+      shopRegistrations,
       auditLogs,
       stats: {
         totalShops: shops.length,
@@ -185,6 +217,7 @@ export async function GET() {
         collectedThisMonth,
         dueShopsCount,
         pendingRequestsCount,
+        pendingRegistrationsCount,
       },
     };
 

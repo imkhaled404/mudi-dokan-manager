@@ -195,6 +195,24 @@ export default function LoginView({ onSuccess }: LoginViewProps) {
             </button>
           </div>
         </div>
+        <div
+          style={{
+            width: '100%',
+            textAlign: 'center',
+            fontSize: 13.5,
+            color: 'var(--text-secondary)',
+          }}
+        >
+          নতুন দোকান যুক্ত করতে চান?{' '}
+          <a
+            href="https://mudi-dokan-website.vercel.app/#register"
+            target="_blank"
+            rel="noopener noreferrer"
+            style={{ color: 'var(--brand)', fontWeight: 700 }}
+          >
+            এখান থেকে রেজিস্ট্রেশন করুন →
+          </a>
+        </div>
       </div>
     </main>
   );

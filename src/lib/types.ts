@@ -163,6 +163,26 @@ export interface PlatformPaymentSettings {
   rocketNumber: string;
   supportPhone: string;
   paymentInstruction: string;
+  registrationFee: number;
+}
+
+export interface ShopRegistration {
+  id: number;
+  shopName: string;
+  ownerName: string;
+  shopPhone: string;
+  shopAddress: string;
+  desiredUsername: string;
+  regFee: number;
+  paymentMethod: string;
+  senderPhone: string;
+  trxId: string;
+  note: string;
+  status: 'pending' | 'approved' | 'rejected';
+  adminNote: string;
+  createdShopId: number | null;
+  createdAt: string;
+  reviewedAt: string | null;
 }
 
 export interface PaymentRequest {
@@ -239,6 +259,7 @@ export interface AdminOverviewData {
   payments: SubscriptionPayment[];
   platformSettings: PlatformPaymentSettings;
   paymentRequests: PaymentRequest[];
+  shopRegistrations: ShopRegistration[];
   auditLogs: AuditLogEntry[];
   stats: {
     totalShops: number;
@@ -249,5 +270,6 @@ export interface AdminOverviewData {
     collectedThisMonth: number;
     dueShopsCount: number;
     pendingRequestsCount: number;
+    pendingRegistrationsCount: number;
   };
 }

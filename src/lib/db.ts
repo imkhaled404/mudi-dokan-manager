@@ -250,6 +250,28 @@ async function initSchemaAndSeed(): Promise<void> {
     );
 
     INSERT INTO platform_settings (id) VALUES (1) ON CONFLICT (id) DO NOTHING;
+    ALTER TABLE platform_settings ADD COLUMN IF NOT EXISTS registration_fee NUMERIC(12,2) NOT NULL DEFAULT 100;
+
+    CREATE TABLE IF NOT EXISTS shop_registrations (
+      id SERIAL PRIMARY KEY,
+      shop_name TEXT NOT NULL,
+      owner_name TEXT NOT NULL,
+      shop_phone TEXT NOT NULL,
+      shop_address TEXT NOT NULL DEFAULT '',
+      desired_username TEXT NOT NULL,
+      password_hash TEXT NOT NULL,
+      reg_fee NUMERIC(12,2) NOT NULL DEFAULT 100,
+      payment_method TEXT NOT NULL DEFAULT 'বিকাশ',
+      sender_phone TEXT NOT NULL,
+      trx_id TEXT NOT NULL,
+      note TEXT NOT NULL DEFAULT '',
+      status TEXT NOT NULL DEFAULT 'pending' CHECK (status IN ('pending', 'approved', 'rejected')),
+      admin_note TEXT NOT NULL DEFAULT '',
+      created_shop_id INT REFERENCES shop_settings(id) ON DELETE SET NULL,
+      created_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+      reviewed_at TIMESTAMPTZ
+    );
+    CREATE INDEX IF NOT EXISTS idx_shop_registrations_status ON shop_registrations(status, created_at DESC);
 
     CREATE TABLE IF NOT EXISTS payment_requests (
       id SERIAL PRIMARY KEY,

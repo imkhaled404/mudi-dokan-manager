@@ -18,6 +18,7 @@ import {
   Moon,
   PauseCircle,
   Pencil,
+  Phone,
   PlayCircle,
   Plus,
   Search,
@@ -28,11 +29,17 @@ import {
   Sun,
   Trash2,
   TrendingUp,
+  UserPlus,
   Users,
   X,
   XCircle,
 } from 'lucide-react';
-import type { AdminOverviewData, AdminShopSummary, PaymentRequest } from '@/lib/types';
+import type {
+  AdminOverviewData,
+  AdminShopSummary,
+  PaymentRequest,
+  ShopRegistration,
+} from '@/lib/types';
 import { SAAS_PLANS, type PlanCode, getPlanByCode } from '@/lib/plans';
 import {
   downloadCsv,
@@ -49,7 +56,7 @@ interface SuperAdminAppProps {
   onEnterShop: () => void;
 }
 
-type AdminTab = 'shops' | 'requests' | 'plans' | 'payments' | 'security';
+type AdminTab = 'shops' | 'registrations' | 'requests' | 'plans' | 'payments' | 'security';
 
 export default function SuperAdminApp({
   onLoggedOut,
@@ -121,6 +128,7 @@ export default function SuperAdminApp({
   const [rocketNum, setRocketNum] = useState('');
   const [supportPhone, setSupportPhone] = useState('');
   const [payInstr, setPayInstr] = useState('');
+  const [regFeeSetting, setRegFeeSetting] = useState('100');
 
   // Admin password form
   const [curPass, setCurPass] = useState('');
@@ -153,6 +161,7 @@ export default function SuperAdminApp({
       setRocketNum(json.platformSettings.rocketNumber);
       setSupportPhone(json.platformSettings.supportPhone);
       setPayInstr(json.platformSettings.paymentInstruction);
+      setRegFeeSetting(String(json.platformSettings.registrationFee ?? 100));
     }
     setLoading(false);
   }, [onLoggedOut]);
@@ -385,6 +394,56 @@ export default function SuperAdminApp({
     }
   }
 
+  async function handleReviewRegistration(
+    reg: ShopRegistration,
+    decision: 'approved' | 'rejected'
+  ) {
+    let adminNote = '';
+    if (decision === 'rejected') {
+      const reason = prompt('বাতিল করার কারণ লিখুন (যেমন: ৳১০০ TrxID মেলেনি):');
+      if (reason === null) return;
+      adminNote = reason;
+    } else {
+      if (
+        !confirm(
+          `"${reg.shopName}" (${reg.desiredUsername})-এর ৳${reg.regFee} পেমেন্ট যাচাই করে দোকানটি অনুমোদন ও চালু করতে চান?`
+        )
+      ) {
+        return;
+      }
+    }
+
+    const res = await fetch(`/api/admin/registrations/${reg.id}`, {
+      method: 'PATCH',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ decision, adminNote, planCode: 'free' }),
+    });
+    const json = await res.json();
+    if (!res.ok) {
+      addToast(json.error || 'আবেদন আপডেট করা যায়নি।', true);
+    } else {
+      await loadData();
+      addToast(
+        decision === 'approved'
+          ? `"${reg.shopName}" অনুমোদিত ও দোকান তৈরি সম্পন্ন হয়েছে!`
+          : `"${reg.shopName}"-এর আবেদন বাতিল করা হয়েছে।`
+      );
+    }
+  }
+
+  function sendRegistrationWhatsapp(reg: ShopRegistration) {
+    const phone = normalizeBdPhone(reg.shopPhone);
+    if (!phone) {
+      addToast('আবেদনকারীর মোবাইল নম্বর নেই।', true);
+      return;
+    }
+    const msg =
+      reg.status === 'approved'
+        ? `আসসালামু আলাইকুম ${reg.ownerName},\nঅভিনন্দন! আপনার "${reg.shopName}"-এর মুদি দোকান ম্যানেজার অ্যাকাউন্ট অনুমোদিত ও চালু হয়েছে।\nলগইন লিংক: ${window.location.origin}\nইউজারনেম: ${reg.desiredUsername}\nআপনার দেওয়া পাসওয়ার্ড দিয়ে এখনই লগইন করতে পারবেন। ধন্যবাদ!`
+        : `আসসালামু আলাইকুম ${reg.ownerName},\nআপনার "${reg.shopName}"-এর মুদি দোকান ম্যানেজার রেজিস্ট্রেশন আবেদন (TrxID: ${reg.trxId}) পেয়েছি। অনুমোদনের আগে কিছু তথ্য যাচাইয়ের জন্য যোগাযোগ করছি।`;
+    window.open(`https://wa.me/${phone}?text=${encodeURIComponent(msg)}`, '_blank', 'noopener,noreferrer');
+  }
+
   async function handleSavePaymentSettings(e: React.FormEvent) {
     e.preventDefault();
     setSaving(true);
@@ -400,11 +459,12 @@ export default function SuperAdminApp({
           rocketNumber: rocketNum,
           supportPhone,
           paymentInstruction: payInstr,
+          registrationFee: Number(regFeeSetting || 100),
         }),
       });
       if (res.ok) {
         await loadData();
-        addToast('বিকাশ/নগদ/রকেট পেমেন্ট নম্বর সংরক্ষিত হয়েছে!');
+        addToast('পেমেন্ট নম্বর ও রেজিস্ট্রেশন ফি সংরক্ষিত হয়েছে!');
       } else {
         addToast('সেভ করা যায়নি।', true);
       }
@@ -542,6 +602,22 @@ export default function SuperAdminApp({
           </button>
 
           <button
+            id="admin-nav-registrations"
+            type="button"
+            className={`nav-item ${activeTab === 'registrations' ? 'active' : ''}`}
+            onClick={() => {
+              setActiveTab('registrations');
+              setMobileMenuOpen(false);
+            }}
+          >
+            <UserPlus size={18} />
+            <span>রেজিস্ট্রেশন আবেদন</span>
+            {data.stats.pendingRegistrationsCount > 0 && (
+              <span className="nav-badge">{toBnDigits(data.stats.pendingRegistrationsCount)}</span>
+            )}
+          </button>
+
+          <button
             id="admin-nav-requests"
             type="button"
             className={`nav-item ${activeTab === 'requests' ? 'active' : ''}`}
@@ -551,7 +627,7 @@ export default function SuperAdminApp({
             }}
           >
             <Banknote size={18} />
-            <span>পেমেন্ট রিকোয়েস্ট</span>
+            <span>মাসিক বিল রিকোয়েস্ট</span>
             {data.stats.pendingRequestsCount > 0 && (
               <span className="nav-badge">{toBnDigits(data.stats.pendingRequestsCount)}</span>
             )}
@@ -634,13 +710,15 @@ export default function SuperAdminApp({
               <h2>
                 {activeTab === 'shops'
                   ? 'সুপার অ্যাডমিন · দোকান'
-                  : activeTab === 'requests'
-                    ? 'পেমেন্ট রিকোয়েস্ট'
-                    : activeTab === 'plans'
-                      ? 'প্যাকেজ ও পেমেন্ট নম্বর'
-                      : activeTab === 'payments'
-                        ? 'পেমেন্ট ইতিহাস'
-                        : 'সিকিউরিটি ও অডিট লগ'}
+                  : activeTab === 'registrations'
+                    ? 'নতুন দোকান রেজিস্ট্রেশন আবেদন'
+                    : activeTab === 'requests'
+                      ? 'মাসিক বিল রিকোয়েস্ট'
+                      : activeTab === 'plans'
+                        ? 'প্যাকেজ ও পেমেন্ট নম্বর'
+                        : activeTab === 'payments'
+                          ? 'পেমেন্ট ইতিহাস'
+                          : 'সিকিউরিটি ও অডিট লগ'}
               </h2>
               <span>{formatBnHeaderDate()}</span>
             </div>
@@ -1039,6 +1117,153 @@ export default function SuperAdminApp({
             </>
           )}
 
+          {/* TAB 1.5: SELF-REGISTERED SHOP APPLICATIONS */}
+          {activeTab === 'registrations' && (
+            <div className="card" style={{ overflow: 'hidden' }}>
+              <div style={{ padding: '16px 20px', borderBottom: '1px solid var(--border)' }}>
+                <h3 style={{ fontSize: 16.5, fontWeight: 700 }}>
+                  ওয়েবসাইট থেকে জমা দেওয়া নতুন দোকান রেজিস্ট্রেশন আবেদন
+                </h3>
+                <p style={{ fontSize: 12.5, color: 'var(--text-muted)' }}>
+                  দোকানদারের সাথে ফোন/WhatsApp-এ যোগাযোগ ও ৳১০০ রেজিস্ট্রেশন ফি (TrxID) যাচাই করে ১ ক্লিকে অনুমোদন করলেই দোকানটি চালু হয়ে যাবে।
+                </p>
+              </div>
+              <div className="table-wrap">
+                <table className="data-table mobile-cards">
+                  <thead>
+                    <tr>
+                      <th>দোকান ও মালিক</th>
+                      <th>যোগাযোগ ও ইউজারনেম</th>
+                      <th>রেজিস্ট্রেশন ফি (৳১০০)</th>
+                      <th>TrxID</th>
+                      <th>স্ট্যাটাস</th>
+                      <th className="text-right">অ্যাকশন</th>
+                    </tr>
+                  </thead>
+                  <tbody>
+                    {data.shopRegistrations.length === 0 ? (
+                      <tr>
+                        <td colSpan={6} style={{ textAlign: 'center', padding: 28, color: 'var(--text-muted)' }}>
+                          এখনও কোনো নতুন দোকান রেজিস্ট্রেশন আবেদন জমা পড়েনি।
+                        </td>
+                      </tr>
+                    ) : (
+                      data.shopRegistrations.map((reg) => (
+                        <tr key={reg.id}>
+                          <td data-primary="true">
+                            <strong style={{ fontSize: 15 }}>{reg.shopName}</strong>
+                            <div style={{ fontSize: 12.5, color: 'var(--text-muted)' }}>
+                              {reg.ownerName}
+                              {reg.shopAddress ? ` · ${reg.shopAddress}` : ''} ·{' '}
+                              {formatBnDateMedium(reg.createdAt)}
+                            </div>
+                          </td>
+                          <td data-label="ফোন ও ইউজারনেম">
+                            <div>
+                              <code
+                                style={{
+                                  background: 'var(--surface-hover)',
+                                  padding: '2px 7px',
+                                  borderRadius: 6,
+                                  fontSize: 12.5,
+                                  fontWeight: 700,
+                                }}
+                              >
+                                {reg.desiredUsername}
+                              </code>
+                              <div style={{ fontSize: 12.5, color: 'var(--text-secondary)', marginTop: 2 }}>
+                                {reg.shopPhone}
+                              </div>
+                            </div>
+                          </td>
+                          <td data-label="রেজিস্ট্রেশন ফি">
+                            <div>
+                              <strong>
+                                {formatTaka(reg.regFee)} ({reg.paymentMethod})
+                              </strong>
+                              <div style={{ fontSize: 12, color: 'var(--text-muted)' }}>
+                                প্রেরক: {reg.senderPhone}
+                              </div>
+                            </div>
+                          </td>
+                          <td data-label="TrxID">
+                            <code style={{ fontWeight: 700, fontSize: 13 }}>{reg.trxId}</code>
+                          </td>
+                          <td data-label="স্ট্যাটাস">
+                            <span
+                              className={`pill ${
+                                reg.status === 'approved'
+                                  ? 'pill-green'
+                                  : reg.status === 'rejected'
+                                    ? 'pill-red'
+                                    : 'pill-amber'
+                              }`}
+                            >
+                              {reg.status === 'approved'
+                                ? 'অনুমোদিত'
+                                : reg.status === 'rejected'
+                                  ? 'বাতিল'
+                                  : 'অপেক্ষমাণ'}
+                            </span>
+                          </td>
+                          <td className="text-right" data-actions="true">
+                            <div
+                              style={{
+                                display: 'inline-flex',
+                                alignItems: 'center',
+                                gap: 6,
+                                flexWrap: 'wrap',
+                                justifyContent: 'flex-end',
+                              }}
+                            >
+                              <a
+                                href={`tel:${reg.shopPhone}`}
+                                className="btn btn-secondary btn-xs"
+                                title="সরাসরি কল করুন"
+                              >
+                                <Phone size={13} />
+                                কল
+                              </a>
+                              <button
+                                type="button"
+                                className="btn btn-whatsapp btn-xs"
+                                title="WhatsApp-এ যোগাযোগ করুন"
+                                onClick={() => sendRegistrationWhatsapp(reg)}
+                              >
+                                <MessageCircle size={13} />
+                                WhatsApp
+                              </button>
+                              {reg.status === 'pending' && (
+                                <>
+                                  <button
+                                    type="button"
+                                    className="btn btn-primary btn-xs"
+                                    onClick={() => handleReviewRegistration(reg, 'approved')}
+                                  >
+                                    <Check size={13} />
+                                    অনুমোদন ও চালু
+                                  </button>
+                                  <button
+                                    type="button"
+                                    className="btn btn-danger-soft btn-xs"
+                                    onClick={() => handleReviewRegistration(reg, 'rejected')}
+                                  >
+                                    <XCircle size={13} />
+                                    বাতিল
+                                  </button>
+                                </>
+                              )}
+                            </div>
+                          </td>
+                        </tr>
+                      ))
+                    )}
+                  </tbody>
+                </table>
+              </div>
+            </div>
+          )}
+
           {/* TAB 2: PAYMENT REQUESTS APPROVAL */}
           {activeTab === 'requests' && (
             <div className="card" style={{ overflow: 'hidden' }}>
@@ -1222,14 +1447,25 @@ export default function SuperAdminApp({
                     </div>
                   </div>
 
-                  <div className="field">
-                    <label>দোকান মালিকদের জন্য পেমেন্ট নির্দেশনা</label>
-                    <textarea
-                      className="textarea"
-                      rows={3}
-                      value={payInstr}
-                      onChange={(e) => setPayInstr(e.target.value)}
-                    />
+                  <div className="form-grid-2">
+                    <div className="field">
+                      <label>এককালীন রেজিস্ট্রেশন ফি (৳)</label>
+                      <input
+                        type="number"
+                        min="0"
+                        className="input"
+                        value={regFeeSetting}
+                        onChange={(e) => setRegFeeSetting(e.target.value)}
+                      />
+                    </div>
+                    <div className="field">
+                      <label>দোকান মালিকদের জন্য পেমেন্ট নির্দেশনা</label>
+                      <input
+                        className="input"
+                        value={payInstr}
+                        onChange={(e) => setPayInstr(e.target.value)}
+                      />
+                    </div>
                   </div>
 
                   <div>
@@ -1453,21 +1689,33 @@ export default function SuperAdminApp({
       </div>
 
       {/* Super Admin Mobile Bottom Navigation */}
-      <nav className="mobile-bottom-nav cols-4" aria-label="অ্যাডমিন মোবাইল মেনু">
+      <nav className="mobile-bottom-nav" aria-label="অ্যাডমিন মোবাইল মেনু">
         <button
           className={`mobile-nav-btn ${activeTab === 'shops' ? 'active' : ''}`}
           onClick={() => setActiveTab('shops')}
         >
-          <Store size={19} />
+          <Store size={18} />
           <span>দোকান</span>
+        </button>
+        <button
+          className={`mobile-nav-btn ${activeTab === 'registrations' ? 'active' : ''}`}
+          onClick={() => setActiveTab('registrations')}
+        >
+          <UserPlus size={18} />
+          <span>
+            আবেদন
+            {data.stats.pendingRegistrationsCount > 0
+              ? ` (${toBnDigits(data.stats.pendingRegistrationsCount)})`
+              : ''}
+          </span>
         </button>
         <button
           className={`mobile-nav-btn ${activeTab === 'requests' ? 'active' : ''}`}
           onClick={() => setActiveTab('requests')}
         >
-          <Banknote size={19} />
+          <Banknote size={18} />
           <span>
-            রিকোয়েস্ট
+            বিল
             {data.stats.pendingRequestsCount > 0
               ? ` (${toBnDigits(data.stats.pendingRequestsCount)})`
               : ''}
@@ -1477,14 +1725,14 @@ export default function SuperAdminApp({
           className={`mobile-nav-btn ${activeTab === 'plans' ? 'active' : ''}`}
           onClick={() => setActiveTab('plans')}
         >
-          <Layers size={19} />
+          <Layers size={18} />
           <span>প্যাকেজ</span>
         </button>
         <button
           className={`mobile-nav-btn ${activeTab === 'security' ? 'active' : ''}`}
           onClick={() => setActiveTab('security')}
         >
-          <ShieldCheck size={19} />
+          <ShieldCheck size={18} />
           <span>সিকিউরিটি</span>
         </button>
       </nav>

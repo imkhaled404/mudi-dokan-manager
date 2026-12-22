@@ -316,6 +316,7 @@ export async function GET() {
       paymentInstruction:
         pRow.payment_instruction ||
         'বিকাশ বা নগদে নির্ধারিত মাসিক ফি পাঠিয়ে নিচে আপনার প্রেরক নম্বর ও ট্রানজেকশন আইডি (TrxID) জমা দিন।',
+      registrationFee: Number(pRow.registration_fee ?? 100),
     };
 
     const paymentRequests = payReqRes.rows.map((r) => ({
