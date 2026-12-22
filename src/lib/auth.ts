@@ -15,8 +15,11 @@ function getSecret(): string {
 }
 
 export interface SessionPayload {
+  role: 'super_admin' | 'shop';
   userId: number;
   username: string;
+  shopId?: number;
+  impersonatingShopId?: number | null;
   exp: number;
 }
 
@@ -39,6 +42,16 @@ export function verifySessionToken(token: string | undefined | null): SessionPay
   try {
     const parsed = JSON.parse(Buffer.from(data, 'base64url').toString('utf8')) as SessionPayload;
     if (!parsed.exp || parsed.exp < Math.floor(Date.now() / 1000)) return null;
+    // Backwards compatibility with any pre-SaaS cookie
+    if (!parsed.role) {
+      return {
+        role: 'shop',
+        userId: parsed.userId,
+        shopId: parsed.userId,
+        username: parsed.username,
+        exp: parsed.exp,
+      };
+    }
     return parsed;
   } catch {
     return null;
@@ -49,6 +62,36 @@ export async function getSession(): Promise<SessionPayload | null> {
   const cookieStore = await cookies();
   const token = cookieStore.get(SESSION_COOKIE)?.value;
   return verifySessionToken(token);
+}
+
+/**
+ * Resolves the active shop tenant ID for shop endpoints.
+ * Works for normal shop owners AND for Super Admin when impersonating a shop.
+ */
+export async function getActiveShopSession(): Promise<{
+  shopId: number;
+  isImpersonating: boolean;
+  session: SessionPayload;
+} | null> {
+  const session = await getSession();
+  if (!session) return null;
+  if (session.role === 'shop' && session.shopId) {
+    return { shopId: session.shopId, isImpersonating: false, session };
+  }
+  if (session.role === 'super_admin' && session.impersonatingShopId) {
+    return {
+      shopId: session.impersonatingShopId,
+      isImpersonating: true,
+      session,
+    };
+  }
+  return null;
+}
+
+export async function getSuperAdminSession(): Promise<SessionPayload | null> {
+  const session = await getSession();
+  if (!session || session.role !== 'super_admin') return null;
+  return session;
 }
 
 export async function hashPassword(password: string): Promise<string> {

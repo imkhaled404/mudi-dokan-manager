@@ -1,13 +1,13 @@
 import { NextResponse } from 'next/server';
-import { getSession } from '@/lib/auth';
+import { getActiveShopSession } from '@/lib/auth';
 import { ensureInitialized, getPool } from '@/lib/db';
 
 export async function POST(
   req: Request,
   context: { params: Promise<{ id: string }> }
 ) {
-  const session = await getSession();
-  if (!session) {
+  const active = await getActiveShopSession();
+  if (!active) {
     return NextResponse.json({ error: 'অনুমোদিত নয়।' }, { status: 401 });
   }
 
@@ -35,9 +35,10 @@ export async function POST(
 
     await client.query('BEGIN');
 
-    const prodRes = await client.query('SELECT * FROM products WHERE id = $1 FOR UPDATE', [
-      productId,
-    ]);
+    const prodRes = await client.query(
+      'SELECT * FROM products WHERE id = $1 AND shop_id = $2 FOR UPDATE',
+      [productId, active.shopId]
+    );
     if (prodRes.rows.length === 0) {
       await client.query('ROLLBACK');
       return NextResponse.json({ error: 'পণ্য পাওয়া যায়নি।' }, { status: 404 });
@@ -48,33 +49,40 @@ export async function POST(
     const effectiveCost = unitCost !== null && unitCost > 0 ? unitCost : Number(prod.cost_price);
 
     await client.query(
-      'UPDATE products SET stock = $1, cost_price = $2 WHERE id = $3',
-      [newStock, effectiveCost, productId]
+      'UPDATE products SET stock = $1, cost_price = $2 WHERE id = $3 AND shop_id = $4',
+      [newStock, effectiveCost, productId, active.shopId]
     );
 
     const totalCost = Math.abs(qtyChange) * effectiveCost;
     await client.query(
-      `INSERT INTO stock_movements (product_id, supplier_id, type, qty_change, unit_cost, total_cost, note)
-       VALUES ($1,$2,$3,$4,$5,$6,$7)`,
-      [productId, supplierId, mode, qtyChange, effectiveCost, totalCost, note]
+      `INSERT INTO stock_movements (shop_id, product_id, supplier_id, type, qty_change, unit_cost, total_cost, note)
+       VALUES ($1,$2,$3,$4,$5,$6,$7,$8)`,
+      [active.shopId, productId, supplierId, mode, qtyChange, effectiveCost, totalCost, note]
     );
 
     if (mode === 'receive' && supplierId && addSupplierDue && totalCost > 0) {
-      await client.query(
-        `INSERT INTO supplier_transactions (supplier_id, type, amount, due_date, note)
-         VALUES ($1, 'purchase', $2, $3, $4)`,
-        [
-          supplierId,
-          totalCost,
-          dueDate,
-          note || `${prod.name} (${qtyChange} ${prod.unit}) স্টক গ্রহণ`,
-        ]
+      const supCheck = await client.query(
+        'SELECT id FROM suppliers WHERE id = $1 AND shop_id = $2',
+        [supplierId, active.shopId]
       );
-      if (dueDate) {
+      if (supCheck.rows.length > 0) {
         await client.query(
-          `UPDATE suppliers SET due_date = COALESCE(due_date, $1) WHERE id = $2`,
-          [dueDate, supplierId]
+          `INSERT INTO supplier_transactions (shop_id, supplier_id, type, amount, due_date, note)
+           VALUES ($1, $2, 'purchase', $3, $4, $5)`,
+          [
+            active.shopId,
+            supplierId,
+            totalCost,
+            dueDate,
+            note || `${prod.name} (${qtyChange} ${prod.unit}) স্টক গ্রহণ`,
+          ]
         );
+        if (dueDate) {
+          await client.query(
+            `UPDATE suppliers SET due_date = COALESCE(due_date, $1) WHERE id = $2 AND shop_id = $3`,
+            [dueDate, supplierId, active.shopId]
+          );
+        }
       }
     }
 

@@ -1,6 +1,7 @@
 import { NextResponse } from 'next/server';
-import { getSession } from '@/lib/auth';
+import { getActiveShopSession } from '@/lib/auth';
 import { query } from '@/lib/db';
+import { getEffectivePlan, type PlanCode } from '@/lib/plans';
 import type {
   BootstrapData,
   Customer,
@@ -11,15 +12,18 @@ import type {
   Sale,
   SaleItem,
   ShopProfile,
+  SubscriptionPayment,
   Supplier,
   SupplierTransaction,
 } from '@/lib/types';
 
 export async function GET() {
-  const session = await getSession();
-  if (!session) {
+  const active = await getActiveShopSession();
+  if (!active) {
     return NextResponse.json({ error: 'অনুমোদিত নয়।' }, { status: 401 });
   }
+
+  const shopId = active.shopId;
 
   try {
     const [
@@ -33,36 +37,75 @@ export async function GET() {
       supTxRes,
       expensesRes,
       remindersRes,
+      subPaymentsRes,
     ] = await Promise.all([
       query(
-        `SELECT id, username, owner_name, owner_role, shop_name, shop_phone, shop_address, avatar_url
+        `SELECT id, username, owner_name, owner_role, shop_name, shop_phone, shop_address, avatar_url,
+                plan_code, enforce_limit, status, billing_status, next_billing_date
          FROM shop_settings WHERE id = $1 LIMIT 1`,
-        [session.userId]
+        [shopId]
       ),
-      query(`SELECT * FROM products ORDER BY id ASC`),
+      query(`SELECT * FROM products WHERE shop_id = $1 ORDER BY id ASC`, [shopId]),
       query(
         `SELECT s.*, c.name AS customer_name, c.phone AS customer_phone
          FROM sales s
          LEFT JOIN customers c ON c.id = s.customer_id
-         ORDER BY s.sale_date DESC, s.id DESC`
+         WHERE s.shop_id = $1
+         ORDER BY s.sale_date DESC, s.id DESC`,
+        [shopId]
       ),
-      query(`SELECT * FROM sale_items ORDER BY id ASC`),
-      query(`SELECT * FROM customers ORDER BY id ASC`),
-      query(`SELECT * FROM customer_transactions ORDER BY tx_date DESC, id DESC`),
-      query(`SELECT * FROM suppliers ORDER BY name ASC`),
-      query(`SELECT * FROM supplier_transactions ORDER BY tx_date DESC, id DESC`),
-      query(`SELECT * FROM expenses ORDER BY expense_date DESC, id DESC`),
+      query(
+        `SELECT si.* FROM sale_items si
+         INNER JOIN sales s ON s.id = si.sale_id
+         WHERE s.shop_id = $1
+         ORDER BY si.id ASC`,
+        [shopId]
+      ),
+      query(`SELECT * FROM customers WHERE shop_id = $1 ORDER BY id ASC`, [shopId]),
+      query(
+        `SELECT * FROM customer_transactions WHERE shop_id = $1 ORDER BY tx_date DESC, id DESC`,
+        [shopId]
+      ),
+      query(`SELECT * FROM suppliers WHERE shop_id = $1 ORDER BY name ASC`, [shopId]),
+      query(
+        `SELECT * FROM supplier_transactions WHERE shop_id = $1 ORDER BY tx_date DESC, id DESC`,
+        [shopId]
+      ),
+      query(
+        `SELECT * FROM expenses WHERE shop_id = $1 ORDER BY expense_date DESC, id DESC`,
+        [shopId]
+      ),
       query(
         `SELECT r.*, c.name AS customer_name
          FROM due_reminders r
          LEFT JOIN customers c ON c.id = r.customer_id
-         ORDER BY r.created_at DESC, r.id DESC`
+         WHERE r.shop_id = $1
+         ORDER BY r.created_at DESC, r.id DESC`,
+        [shopId]
+      ),
+      query(
+        `SELECT * FROM subscription_payments WHERE shop_id = $1 ORDER BY paid_at DESC, id DESC`,
+        [shopId]
       ),
     ]);
 
+    if (settingsRes.rows.length === 0) {
+      return NextResponse.json({ error: 'দোকান পাওয়া যায়নি।' }, { status: 404 });
+    }
+
     const sRow = settingsRes.rows[0];
+    if (sRow.status === 'suspended' && !active.isImpersonating) {
+      return NextResponse.json({ error: 'অ্যাকাউন্ট স্থগিত আছে।' }, { status: 403 });
+    }
+
+    const customerCount = customersRes.rows.length;
+    const planCode = (sRow.plan_code || 'free') as PlanCode;
+    const enforceLimit = Boolean(sRow.enforce_limit);
+    const effPlan = getEffectivePlan({ planCode, enforceLimit, customerCount });
+
     const profile: ShopProfile = {
       id: sRow.id,
+      shopId: sRow.id,
       username: sRow.username,
       ownerName: sRow.owner_name,
       ownerRole: sRow.owner_role,
@@ -70,6 +113,19 @@ export async function GET() {
       shopPhone: sRow.shop_phone,
       shopAddress: sRow.shop_address,
       avatarUrl: sRow.avatar_url,
+      planCode,
+      enforceLimit,
+      status: sRow.status,
+      billingStatus: effPlan.monthlyFee === 0 ? 'free' : sRow.billing_status,
+      nextBillingDate: sRow.next_billing_date
+        ? new Date(sRow.next_billing_date).toISOString().slice(0, 10)
+        : null,
+      customerCount,
+      effectiveMonthlyFee: effPlan.monthlyFee,
+      effectivePlanCode: effPlan.code,
+      effectivePlanName: effPlan.nameBn,
+      maxCustomers: enforceLimit ? effPlan.maxCustomers : null,
+      isImpersonating: active.isImpersonating,
     };
 
     const products: Product[] = productsRes.rows.map((r) => ({
@@ -230,6 +286,17 @@ export async function GET() {
       expenseDate: new Date(r.expense_date).toISOString(),
     }));
 
+    const subscriptionPayments: SubscriptionPayment[] = subPaymentsRes.rows.map((r) => ({
+      id: r.id,
+      shopId: r.shop_id,
+      planCode: r.plan_code,
+      amount: Number(r.amount),
+      billingMonth: r.billing_month,
+      method: r.method,
+      note: r.note || '',
+      paidAt: new Date(r.paid_at).toISOString(),
+    }));
+
     const data: BootstrapData = {
       profile,
       products,
@@ -240,6 +307,7 @@ export async function GET() {
       supplierTransactions,
       expenses,
       dueReminders,
+      subscriptionPayments,
     };
 
     return NextResponse.json(data);

@@ -15,7 +15,7 @@ export function getPool(): Pool {
     globalForPg.pgPool = new Pool({
       connectionString,
       ssl: connectionString.includes('localhost') ? undefined : { rejectUnauthorized: false },
-      max: 8,
+      max: 10,
     });
   }
   return globalForPg.pgPool;
@@ -42,7 +42,16 @@ export async function ensureInitialized(): Promise<void> {
 async function initSchemaAndSeed(): Promise<void> {
   const pool = getPool();
 
+  // 1. Core SaaS tables + existing shop tables
   await pool.query(`
+    CREATE TABLE IF NOT EXISTS super_admins (
+      id SERIAL PRIMARY KEY,
+      username TEXT UNIQUE NOT NULL,
+      password_hash TEXT NOT NULL,
+      full_name TEXT NOT NULL DEFAULT 'সুপার অ্যাডমিন',
+      created_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
+    );
+
     CREATE TABLE IF NOT EXISTS shop_settings (
       id SERIAL PRIMARY KEY,
       username TEXT UNIQUE NOT NULL,
@@ -53,11 +62,29 @@ async function initSchemaAndSeed(): Promise<void> {
       shop_phone TEXT NOT NULL DEFAULT '01711-223344',
       shop_address TEXT NOT NULL DEFAULT 'মিরপুর-১০, ঢাকা',
       avatar_url TEXT NOT NULL DEFAULT '',
+      plan_code TEXT NOT NULL DEFAULT 'free',
+      enforce_limit BOOLEAN NOT NULL DEFAULT TRUE,
+      status TEXT NOT NULL DEFAULT 'active',
+      billing_status TEXT NOT NULL DEFAULT 'free',
+      next_billing_date DATE,
+      created_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
       updated_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
+    );
+
+    CREATE TABLE IF NOT EXISTS subscription_payments (
+      id SERIAL PRIMARY KEY,
+      shop_id INT NOT NULL REFERENCES shop_settings(id) ON DELETE CASCADE,
+      plan_code TEXT NOT NULL,
+      amount NUMERIC(12,2) NOT NULL DEFAULT 0,
+      billing_month TEXT NOT NULL,
+      method TEXT NOT NULL DEFAULT 'নগদ',
+      note TEXT NOT NULL DEFAULT '',
+      paid_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
     );
 
     CREATE TABLE IF NOT EXISTS products (
       id SERIAL PRIMARY KEY,
+      shop_id INT NOT NULL DEFAULT 1 REFERENCES shop_settings(id) ON DELETE CASCADE,
       name TEXT NOT NULL,
       category TEXT NOT NULL,
       unit TEXT NOT NULL DEFAULT 'কেজি',
@@ -70,6 +97,7 @@ async function initSchemaAndSeed(): Promise<void> {
 
     CREATE TABLE IF NOT EXISTS customers (
       id SERIAL PRIMARY KEY,
+      shop_id INT NOT NULL DEFAULT 1 REFERENCES shop_settings(id) ON DELETE CASCADE,
       name TEXT NOT NULL,
       phone TEXT NOT NULL DEFAULT '',
       address TEXT NOT NULL DEFAULT '',
@@ -80,6 +108,7 @@ async function initSchemaAndSeed(): Promise<void> {
 
     CREATE TABLE IF NOT EXISTS suppliers (
       id SERIAL PRIMARY KEY,
+      shop_id INT NOT NULL DEFAULT 1 REFERENCES shop_settings(id) ON DELETE CASCADE,
       name TEXT NOT NULL,
       category TEXT NOT NULL DEFAULT 'শস্য',
       phone TEXT NOT NULL DEFAULT '',
@@ -91,7 +120,8 @@ async function initSchemaAndSeed(): Promise<void> {
 
     CREATE TABLE IF NOT EXISTS sales (
       id SERIAL PRIMARY KEY,
-      bill_no INT UNIQUE NOT NULL,
+      shop_id INT NOT NULL DEFAULT 1 REFERENCES shop_settings(id) ON DELETE CASCADE,
+      bill_no INT NOT NULL,
       payment_type TEXT NOT NULL CHECK (payment_type IN ('cash', 'due')),
       customer_id INT REFERENCES customers(id) ON DELETE SET NULL,
       due_date DATE,
@@ -118,6 +148,7 @@ async function initSchemaAndSeed(): Promise<void> {
 
     CREATE TABLE IF NOT EXISTS stock_movements (
       id SERIAL PRIMARY KEY,
+      shop_id INT NOT NULL DEFAULT 1 REFERENCES shop_settings(id) ON DELETE CASCADE,
       product_id INT NOT NULL REFERENCES products(id) ON DELETE CASCADE,
       supplier_id INT REFERENCES suppliers(id) ON DELETE SET NULL,
       type TEXT NOT NULL CHECK (type IN ('receive', 'adjust', 'sale')),
@@ -130,6 +161,7 @@ async function initSchemaAndSeed(): Promise<void> {
 
     CREATE TABLE IF NOT EXISTS customer_transactions (
       id SERIAL PRIMARY KEY,
+      shop_id INT NOT NULL DEFAULT 1 REFERENCES shop_settings(id) ON DELETE CASCADE,
       customer_id INT NOT NULL REFERENCES customers(id) ON DELETE CASCADE,
       type TEXT NOT NULL CHECK (type IN ('manual_due', 'payment')),
       amount NUMERIC(12,2) NOT NULL,
@@ -140,6 +172,7 @@ async function initSchemaAndSeed(): Promise<void> {
 
     CREATE TABLE IF NOT EXISTS supplier_transactions (
       id SERIAL PRIMARY KEY,
+      shop_id INT NOT NULL DEFAULT 1 REFERENCES shop_settings(id) ON DELETE CASCADE,
       supplier_id INT NOT NULL REFERENCES suppliers(id) ON DELETE CASCADE,
       type TEXT NOT NULL CHECK (type IN ('purchase', 'payment')),
       amount NUMERIC(12,2) NOT NULL,
@@ -150,6 +183,7 @@ async function initSchemaAndSeed(): Promise<void> {
 
     CREATE TABLE IF NOT EXISTS expenses (
       id SERIAL PRIMARY KEY,
+      shop_id INT NOT NULL DEFAULT 1 REFERENCES shop_settings(id) ON DELETE CASCADE,
       scope TEXT NOT NULL CHECK (scope IN ('shop', 'personal')),
       category TEXT NOT NULL,
       amount NUMERIC(12,2) NOT NULL,
@@ -159,6 +193,7 @@ async function initSchemaAndSeed(): Promise<void> {
 
     CREATE TABLE IF NOT EXISTS due_reminders (
       id SERIAL PRIMARY KEY,
+      shop_id INT NOT NULL DEFAULT 1 REFERENCES shop_settings(id) ON DELETE CASCADE,
       customer_id INT NOT NULL REFERENCES customers(id) ON DELETE CASCADE,
       channel TEXT NOT NULL CHECK (channel IN ('whatsapp', 'sms', 'copy', 'scheduled')),
       phone TEXT NOT NULL DEFAULT '',
@@ -170,21 +205,74 @@ async function initSchemaAndSeed(): Promise<void> {
     );
   `);
 
-  // Seed default admin account if none exists
-  const settingsRes = await pool.query('SELECT COUNT(*)::int AS cnt FROM shop_settings');
-  if (settingsRes.rows[0].cnt === 0) {
-    const hash = await bcrypt.hash('admin123', 10);
+  // 2. Idempotent migration for pre-existing single-tenant DB tables on Neon
+  await pool.query(`
+    ALTER TABLE shop_settings ADD COLUMN IF NOT EXISTS plan_code TEXT NOT NULL DEFAULT 'free';
+    ALTER TABLE shop_settings ADD COLUMN IF NOT EXISTS enforce_limit BOOLEAN NOT NULL DEFAULT TRUE;
+    ALTER TABLE shop_settings ADD COLUMN IF NOT EXISTS status TEXT NOT NULL DEFAULT 'active';
+    ALTER TABLE shop_settings ADD COLUMN IF NOT EXISTS billing_status TEXT NOT NULL DEFAULT 'free';
+    ALTER TABLE shop_settings ADD COLUMN IF NOT EXISTS next_billing_date DATE;
+    ALTER TABLE shop_settings ADD COLUMN IF NOT EXISTS created_at TIMESTAMPTZ NOT NULL DEFAULT NOW();
+  `);
+
+  // Seed default Super Admin if none exists
+  const saRes = await pool.query('SELECT COUNT(*)::int AS cnt FROM super_admins');
+  if (saRes.rows[0].cnt === 0) {
+    const saHash = await bcrypt.hash('super123', 10);
     await pool.query(
-      `INSERT INTO shop_settings (username, password_hash, owner_name, owner_role, shop_name, shop_phone, shop_address)
-       VALUES ($1, $2, $3, $4, $5, $6, $7)`,
-      ['admin', hash, 'রহিম উদ্দিন', 'মালিক', 'রহিম গ্রোসারি', '01711-223344', 'মিরপুর-১০, ঢাকা']
+      `INSERT INTO super_admins (username, password_hash, full_name)
+       VALUES ($1, $2, $3)`,
+      ['superadmin', saHash, 'সুপার অ্যাডমিন']
     );
   }
 
-  // Seed initial realistic Bengali shop data if products are empty
-  const prodRes = await pool.query('SELECT COUNT(*)::int AS cnt FROM products');
+  // Ensure default demo shop #1 exists before adding foreign keys on legacy DB
+  let defaultShopId = 1;
+  const settingsRes = await pool.query('SELECT id FROM shop_settings ORDER BY id ASC LIMIT 1');
+  if (settingsRes.rows.length === 0) {
+    const hash = await bcrypt.hash('admin123', 10);
+    const ins = await pool.query(
+      `INSERT INTO shop_settings (username, password_hash, owner_name, owner_role, shop_name, shop_phone, shop_address, plan_code, enforce_limit, status, billing_status)
+       VALUES ($1,$2,$3,$4,$5,$6,$7,'free',TRUE,'active','free') RETURNING id`,
+      ['admin', hash, 'রহিম উদ্দিন', 'মালিক', 'রহিম গ্রোসারি', '01711-223344', 'মিরপুর-১০, ঢাকা']
+    );
+    defaultShopId = ins.rows[0].id;
+  } else {
+    defaultShopId = settingsRes.rows[0].id;
+  }
+
+  // Add shop_id column to any legacy tables that were created before SaaS migration
+  const tenantTables = [
+    'products',
+    'customers',
+    'suppliers',
+    'sales',
+    'stock_movements',
+    'customer_transactions',
+    'supplier_transactions',
+    'expenses',
+    'due_reminders',
+  ];
+  for (const tbl of tenantTables) {
+    await pool.query(
+      `ALTER TABLE ${tbl} ADD COLUMN IF NOT EXISTS shop_id INT NOT NULL DEFAULT ${defaultShopId} REFERENCES shop_settings(id) ON DELETE CASCADE;`
+    );
+    await pool.query(`CREATE INDEX IF NOT EXISTS idx_${tbl}_shop_id ON ${tbl}(shop_id);`);
+  }
+
+  // Replace single-tenant UNIQUE(bill_no) on sales with multi-tenant UNIQUE(shop_id, bill_no)
+  await pool.query(`
+    ALTER TABLE sales DROP CONSTRAINT IF EXISTS sales_bill_no_key;
+    CREATE UNIQUE INDEX IF NOT EXISTS idx_sales_shop_bill_no ON sales(shop_id, bill_no);
+  `);
+
+  // Seed initial realistic Bengali shop data for demo shop if it has zero products
+  const prodRes = await pool.query(
+    'SELECT COUNT(*)::int AS cnt FROM products WHERE shop_id = $1',
+    [defaultShopId]
+  );
   if (prodRes.rows[0].cnt === 0) {
-    await seedDemoData(pool);
+    await seedDemoDataForShop(pool, defaultShopId);
   }
 }
 
@@ -204,7 +292,7 @@ function dateOffsetISO(daysOffset: number): string {
   return `${y}-${m}-${day}`;
 }
 
-async function seedDemoData(pool: Pool): Promise<void> {
+export async function seedDemoDataForShop(pool: Pool, shopId: number): Promise<void> {
   const productSeeds = [
     ['বাসমতি চাল', 'শস্য', 'কেজি', 118, 135, 42, 15],
     ['মিনিকেট চাল', 'শস্য', 'কেজি', 62, 70, 120, 30],
@@ -223,9 +311,9 @@ async function seedDemoData(pool: Pool): Promise<void> {
   const productIds: Record<string, { id: number; cost: number; sell: number; unit: string }> = {};
   for (const [name, cat, unit, cost, sell, stock, alert] of productSeeds) {
     const res = await pool.query(
-      `INSERT INTO products (name, category, unit, cost_price, sell_price, stock, alert_threshold)
-       VALUES ($1,$2,$3,$4,$5,$6,$7) RETURNING id`,
-      [name, cat, unit, cost, sell, stock, alert]
+      `INSERT INTO products (shop_id, name, category, unit, cost_price, sell_price, stock, alert_threshold)
+       VALUES ($1,$2,$3,$4,$5,$6,$7,$8) RETURNING id`,
+      [shopId, name, cat, unit, cost, sell, stock, alert]
     );
     productIds[name as string] = {
       id: res.rows[0].id,
@@ -235,7 +323,6 @@ async function seedDemoData(pool: Pool): Promise<void> {
     };
   }
 
-  // Customers (matching screenshots)
   const customerSeeds = [
     ['মিসেস আক্তার', '01712-345678', 'ব্লক-সি, মিরপুর-১০', 12400, dateOffsetISO(-14)],
     ['হাবিব চাচা', '01812-111222', 'রোড-৪, সেনপাড়া', 8200, dateOffsetISO(-12)],
@@ -245,14 +332,13 @@ async function seedDemoData(pool: Pool): Promise<void> {
   const customerIds: Record<string, number> = {};
   for (const [name, phone, address, opening, dueDate] of customerSeeds) {
     const res = await pool.query(
-      `INSERT INTO customers (name, phone, address, opening_balance, due_date)
-       VALUES ($1,$2,$3,$4,$5) RETURNING id`,
-      [name, phone, address, opening, dueDate]
+      `INSERT INTO customers (shop_id, name, phone, address, opening_balance, due_date)
+       VALUES ($1,$2,$3,$4,$5,$6) RETURNING id`,
+      [shopId, name, phone, address, opening, dueDate]
     );
     customerIds[name as string] = res.rows[0].id;
   }
 
-  // Suppliers (matching screenshots)
   const supplierSeeds = [
     ['আনন্দ মাছ বাজার', 'তেল', '01521-974129', 'কারওয়ান বাজার', 0, null],
     ['করিম ট্রেডার্স', 'শস্য', '01710-100000', 'বাদামতলী, ঢাকা', 18400, dateOffsetISO(-5)],
@@ -266,21 +352,19 @@ async function seedDemoData(pool: Pool): Promise<void> {
   const supplierIds: Record<string, number> = {};
   for (const [name, cat, phone, addr, opening, dueDate] of supplierSeeds) {
     const res = await pool.query(
-      `INSERT INTO suppliers (name, category, phone, address, opening_balance, due_date)
-       VALUES ($1,$2,$3,$4,$5,$6) RETURNING id`,
-      [name, cat, phone, addr, opening, dueDate]
+      `INSERT INTO suppliers (shop_id, name, category, phone, address, opening_balance, due_date)
+       VALUES ($1,$2,$3,$4,$5,$6,$7) RETURNING id`,
+      [shopId, name, cat, phone, addr, opening, dueDate]
     );
     supplierIds[name as string] = res.rows[0].id;
   }
 
-  // Record a supplier payment so last-payment displays nicely
   await pool.query(
-    `INSERT INTO supplier_transactions (supplier_id, type, amount, note, tx_date)
-     VALUES ($1, 'payment', 5500, 'আংশিক পরিশোধ (নগদ)', $2)`,
-    [supplierIds['কর্নার বেকারি সাপ্লাই'], daysAgo(6)]
+    `INSERT INTO supplier_transactions (shop_id, supplier_id, type, amount, note, tx_date)
+     VALUES ($1, $2, 'payment', 5500, 'আংশিক পরিশোধ (নগদ)', $3)`,
+    [shopId, supplierIds['কর্নার বেকারি সাপ্লাই'], daysAgo(6)]
   );
 
-  // Seed recent 7 days of sales (with bills #435..#446)
   type SaleSeed = {
     billNo: number;
     daysBack: number;
@@ -321,9 +405,10 @@ async function seedDemoData(pool: Pool): Promise<void> {
     const dueDate = s.type === 'due' ? dateOffsetISO(5) : null;
 
     const saleRes = await pool.query(
-      `INSERT INTO sales (bill_no, payment_type, customer_id, due_date, subtotal, total_cost, profit, paid_amount, due_amount, sale_date)
-       VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10) RETURNING id`,
+      `INSERT INTO sales (shop_id, bill_no, payment_type, customer_id, due_date, subtotal, total_cost, profit, paid_amount, due_amount, sale_date)
+       VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11) RETURNING id`,
       [
+        shopId,
         s.billNo,
         s.type,
         custId,
@@ -346,7 +431,6 @@ async function seedDemoData(pool: Pool): Promise<void> {
     }
   }
 
-  // Expenses (matching screenshot)
   const expenseSeeds: ['shop' | 'personal', string, number, string, number][] = [
     ['shop', 'বিদ্যুৎ বিল', 2400, 'ফ্রিজ ও লাইট', 0],
     ['personal', 'পরিবার', 3500, 'সপ্তাহের বাজার', 2],
@@ -358,9 +442,9 @@ async function seedDemoData(pool: Pool): Promise<void> {
 
   for (const [scope, cat, amount, note, dBack] of expenseSeeds) {
     await pool.query(
-      `INSERT INTO expenses (scope, category, amount, note, expense_date)
-       VALUES ($1,$2,$3,$4,$5)`,
-      [scope, cat, amount, note, daysAgo(dBack, 14)]
+      `INSERT INTO expenses (shop_id, scope, category, amount, note, expense_date)
+       VALUES ($1,$2,$3,$4,$5,$6)`,
+      [shopId, scope, cat, amount, note, daysAgo(dBack, 14)]
     );
   }
 }

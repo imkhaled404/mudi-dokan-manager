@@ -1,10 +1,10 @@
 import { NextResponse } from 'next/server';
-import { getSession, hashPassword, verifyPassword } from '@/lib/auth';
+import { getActiveShopSession, hashPassword, verifyPassword } from '@/lib/auth';
 import { query } from '@/lib/db';
 
 export async function PATCH(req: Request) {
-  const session = await getSession();
-  if (!session) {
+  const active = await getActiveShopSession();
+  if (!active) {
     return NextResponse.json({ error: 'অনুমোদিত নয়।' }, { status: 401 });
   }
 
@@ -22,20 +22,22 @@ export async function PATCH(req: Request) {
       }
 
       const res = await query('SELECT id, password_hash FROM shop_settings WHERE id = $1', [
-        session.userId,
+        active.shopId,
       ]);
       if (res.rows.length === 0) {
         return NextResponse.json({ error: 'অ্যাকাউন্ট পাওয়া যায়নি।' }, { status: 404 });
       }
-      const valid = await verifyPassword(currentPassword, res.rows[0].password_hash);
-      if (!valid) {
-        return NextResponse.json({ error: 'বর্তমান পাসওয়ার্ড সঠিক নয়।' }, { status: 400 });
+      if (!active.isImpersonating) {
+        const valid = await verifyPassword(currentPassword, res.rows[0].password_hash);
+        if (!valid) {
+          return NextResponse.json({ error: 'বর্তমান পাসওয়ার্ড সঠিক নয়।' }, { status: 400 });
+        }
       }
 
       const newHash = await hashPassword(newPassword);
       await query('UPDATE shop_settings SET password_hash = $1, updated_at = NOW() WHERE id = $2', [
         newHash,
-        session.userId,
+        active.shopId,
       ]);
       return NextResponse.json({ ok: true });
     }
@@ -60,7 +62,7 @@ export async function PATCH(req: Request) {
       );
     }
 
-    const updated = await query(
+    await query(
       `UPDATE shop_settings
        SET owner_name = $1,
            shop_name = $2,
@@ -68,24 +70,11 @@ export async function PATCH(req: Request) {
            shop_address = $4,
            avatar_url = COALESCE($5, avatar_url),
            updated_at = NOW()
-       WHERE id = $6
-       RETURNING id, username, owner_name, owner_role, shop_name, shop_phone, shop_address, avatar_url`,
-      [ownerName, shopName, shopPhone, shopAddress, avatarUrl ?? null, session.userId]
+       WHERE id = $6`,
+      [ownerName, shopName, shopPhone, shopAddress, avatarUrl ?? null, active.shopId]
     );
 
-    const row = updated.rows[0];
-    return NextResponse.json({
-      profile: {
-        id: row.id,
-        username: row.username,
-        ownerName: row.owner_name,
-        ownerRole: row.owner_role,
-        shopName: row.shop_name,
-        shopPhone: row.shop_phone,
-        shopAddress: row.shop_address,
-        avatarUrl: row.avatar_url,
-      },
-    });
+    return NextResponse.json({ ok: true });
   } catch (err) {
     console.error('Profile update error:', err);
     return NextResponse.json({ error: 'প্রোফাইল আপডেট করা যায়নি।' }, { status: 500 });

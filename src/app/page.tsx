@@ -4,19 +4,28 @@ import React, { useCallback, useEffect, useState } from 'react';
 import { ShoppingBag } from 'lucide-react';
 import LoginView from '@/components/LoginView';
 import MudiApp from '@/components/MudiApp';
+import SuperAdminApp from '@/components/SuperAdminApp';
+
+type ViewMode = 'checking' | 'login' | 'super_admin' | 'shop';
 
 export default function HomePage() {
-  const [status, setStatus] = useState<'checking' | 'login' | 'ready'>('checking');
-  const [shopName, setShopName] = useState('রহিম গ্রোসারি');
+  const [mode, setMode] = useState<ViewMode>('checking');
 
   const checkAuth = useCallback(async () => {
     try {
       const res = await fetch('/api/auth/me', { cache: 'no-store' });
       const data = await res.json();
-      if (data.shopName) setShopName(data.shopName);
-      setStatus(data.authenticated ? 'ready' : 'login');
+      if (!data.authenticated) {
+        setMode('login');
+        return;
+      }
+      if (data.role === 'super_admin' && !data.impersonatingShopId) {
+        setMode('super_admin');
+        return;
+      }
+      setMode('shop');
     } catch {
-      setStatus('login');
+      setMode('login');
     }
   }, []);
 
@@ -24,7 +33,7 @@ export default function HomePage() {
     checkAuth();
   }, [checkAuth]);
 
-  if (status === 'checking') {
+  if (mode === 'checking') {
     return (
       <div
         style={{
@@ -46,9 +55,23 @@ export default function HomePage() {
     );
   }
 
-  if (status === 'login') {
-    return <LoginView shopName={shopName} onSuccess={() => setStatus('ready')} />;
+  if (mode === 'login') {
+    return <LoginView onSuccess={checkAuth} />;
   }
 
-  return <MudiApp onLoggedOut={() => setStatus('login')} />;
+  if (mode === 'super_admin') {
+    return (
+      <SuperAdminApp
+        onLoggedOut={() => setMode('login')}
+        onEnterShop={() => setMode('shop')}
+      />
+    );
+  }
+
+  return (
+    <MudiApp
+      onLoggedOut={() => setMode('login')}
+      onExitImpersonation={() => setMode('super_admin')}
+    />
+  );
 }

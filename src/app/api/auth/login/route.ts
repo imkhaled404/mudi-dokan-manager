@@ -15,8 +15,52 @@ export async function POST(req: Request) {
       );
     }
 
+    // 1. Check Super Admin table first
+    const saRes = await query(
+      `SELECT id, username, password_hash, full_name
+       FROM super_admins WHERE LOWER(username) = LOWER($1) LIMIT 1`,
+      [username]
+    );
+
+    if (saRes.rows.length > 0) {
+      const admin = saRes.rows[0];
+      const ok = await verifyPassword(password, admin.password_hash);
+      if (!ok) {
+        return NextResponse.json(
+          { error: 'ভুল ইউজারনেম বা পাসওয়ার্ড।' },
+          { status: 401 }
+        );
+      }
+
+      const token = signSession({
+        role: 'super_admin',
+        userId: admin.id,
+        username: admin.username,
+        impersonatingShopId: null,
+      });
+
+      const response = NextResponse.json({
+        role: 'super_admin',
+        admin: {
+          id: admin.id,
+          username: admin.username,
+          fullName: admin.full_name,
+        },
+      });
+
+      response.cookies.set(SESSION_COOKIE, token, {
+        httpOnly: true,
+        sameSite: 'lax',
+        secure: process.env.NODE_ENV === 'production',
+        path: '/',
+        maxAge: 60 * 60 * 24 * 14,
+      });
+      return response;
+    }
+
+    // 2. Check Shop Owner accounts
     const res = await query(
-      `SELECT id, username, password_hash, owner_name, owner_role, shop_name, shop_phone, shop_address, avatar_url
+      `SELECT id, username, password_hash, owner_name, owner_role, shop_name, status
        FROM shop_settings WHERE LOWER(username) = LOWER($1) LIMIT 1`,
       [username]
     );
@@ -28,8 +72,8 @@ export async function POST(req: Request) {
       );
     }
 
-    const user = res.rows[0];
-    const ok = await verifyPassword(password, user.password_hash);
+    const shop = res.rows[0];
+    const ok = await verifyPassword(password, shop.password_hash);
     if (!ok) {
       return NextResponse.json(
         { error: 'ভুল ইউজারনেম বা পাসওয়ার্ড।' },
@@ -37,18 +81,27 @@ export async function POST(req: Request) {
       );
     }
 
-    const token = signSession({ userId: user.id, username: user.username });
+    if (shop.status === 'suspended') {
+      return NextResponse.json(
+        {
+          error:
+            'আপনার দোকানের অ্যাকাউন্ট সাময়িকভাবে স্থগিত আছে। পুনরায় চালু করতে সুপার অ্যাডমিনের সাথে যোগাযোগ করুন।',
+        },
+        { status: 403 }
+      );
+    }
+
+    const token = signSession({
+      role: 'shop',
+      userId: shop.id,
+      shopId: shop.id,
+      username: shop.username,
+    });
+
     const response = NextResponse.json({
-      profile: {
-        id: user.id,
-        username: user.username,
-        ownerName: user.owner_name,
-        ownerRole: user.owner_role,
-        shopName: user.shop_name,
-        shopPhone: user.shop_phone,
-        shopAddress: user.shop_address,
-        avatarUrl: user.avatar_url,
-      },
+      role: 'shop',
+      shopId: shop.id,
+      shopName: shop.shop_name,
     });
 
     response.cookies.set(SESSION_COOKIE, token, {

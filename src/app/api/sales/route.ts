@@ -1,5 +1,5 @@
 import { NextResponse } from 'next/server';
-import { getSession } from '@/lib/auth';
+import { getActiveShopSession } from '@/lib/auth';
 import { ensureInitialized, getPool } from '@/lib/db';
 
 interface CartItemInput {
@@ -8,8 +8,8 @@ interface CartItemInput {
 }
 
 export async function POST(req: Request) {
-  const session = await getSession();
-  if (!session) {
+  const active = await getActiveShopSession();
+  if (!active) {
     return NextResponse.json({ error: 'অনুমোদিত নয়।' }, { status: 401 });
   }
 
@@ -33,6 +33,17 @@ export async function POST(req: Request) {
 
     await client.query('BEGIN');
 
+    if (paymentType === 'due' && customerId) {
+      const cCheck = await client.query(
+        'SELECT id FROM customers WHERE id = $1 AND shop_id = $2',
+        [customerId, active.shopId]
+      );
+      if (cCheck.rows.length === 0) {
+        await client.query('ROLLBACK');
+        return NextResponse.json({ error: 'ক্রেতা পাওয়া যায়নি।' }, { status: 404 });
+      }
+    }
+
     let subtotal = 0;
     let totalCost = 0;
     const resolvedItems: Array<{
@@ -49,9 +60,10 @@ export async function POST(req: Request) {
       const qty = Number(item.qty || 0);
       if (qty <= 0) continue;
 
-      const prodRes = await client.query('SELECT * FROM products WHERE id = $1 FOR UPDATE', [
-        item.productId,
-      ]);
+      const prodRes = await client.query(
+        'SELECT * FROM products WHERE id = $1 AND shop_id = $2 FOR UPDATE',
+        [item.productId, active.shopId]
+      );
       if (prodRes.rows.length === 0) {
         await client.query('ROLLBACK');
         return NextResponse.json({ error: 'পণ্য পাওয়া যায়নি।' }, { status: 404 });
@@ -72,14 +84,14 @@ export async function POST(req: Request) {
       subtotal += lineTotal;
       totalCost += costPrice * qty;
 
-      await client.query('UPDATE products SET stock = stock - $1 WHERE id = $2', [
-        qty,
-        p.id,
-      ]);
       await client.query(
-        `INSERT INTO stock_movements (product_id, type, qty_change, unit_cost, total_cost, note)
-         VALUES ($1, 'sale', $2, $3, $4, 'বিক্রি')`,
-        [p.id, -qty, costPrice, costPrice * qty]
+        'UPDATE products SET stock = stock - $1 WHERE id = $2 AND shop_id = $3',
+        [qty, p.id, active.shopId]
+      );
+      await client.query(
+        `INSERT INTO stock_movements (shop_id, product_id, type, qty_change, unit_cost, total_cost, note)
+         VALUES ($1, $2, 'sale', $3, $4, $5, 'বিক্রি')`,
+        [active.shopId, p.id, -qty, costPrice, costPrice * qty]
       );
 
       resolvedItems.push({
@@ -93,16 +105,20 @@ export async function POST(req: Request) {
       });
     }
 
-    const billRes = await client.query('SELECT COALESCE(MAX(bill_no), 400) + 1 AS next_no FROM sales');
+    const billRes = await client.query(
+      'SELECT COALESCE(MAX(bill_no), 100) + 1 AS next_no FROM sales WHERE shop_id = $1',
+      [active.shopId]
+    );
     const billNo = Number(billRes.rows[0].next_no);
     const profit = subtotal - totalCost;
     const paidAmount = paymentType === 'cash' ? subtotal : 0;
     const dueAmount = paymentType === 'due' ? subtotal : 0;
 
     const saleRes = await client.query(
-      `INSERT INTO sales (bill_no, payment_type, customer_id, due_date, subtotal, total_cost, profit, paid_amount, due_amount, note)
-       VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10) RETURNING id`,
+      `INSERT INTO sales (shop_id, bill_no, payment_type, customer_id, due_date, subtotal, total_cost, profit, paid_amount, due_amount, note)
+       VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11) RETURNING id`,
       [
+        active.shopId,
         billNo,
         paymentType,
         paymentType === 'due' ? customerId : null,
@@ -127,8 +143,8 @@ export async function POST(req: Request) {
 
     if (paymentType === 'due' && customerId && dueDate) {
       await client.query(
-        `UPDATE customers SET due_date = COALESCE(due_date, $1) WHERE id = $2`,
-        [dueDate, customerId]
+        `UPDATE customers SET due_date = COALESCE(due_date, $1) WHERE id = $2 AND shop_id = $3`,
+        [dueDate, customerId, active.shopId]
       );
     }
 

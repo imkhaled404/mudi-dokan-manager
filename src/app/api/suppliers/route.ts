@@ -1,10 +1,10 @@
 import { NextResponse } from 'next/server';
-import { getSession } from '@/lib/auth';
+import { getActiveShopSession } from '@/lib/auth';
 import { query } from '@/lib/db';
 
 export async function POST(req: Request) {
-  const session = await getSession();
-  if (!session) {
+  const active = await getActiveShopSession();
+  if (!active) {
     return NextResponse.json({ error: 'অনুমোদিত নয়।' }, { status: 401 });
   }
 
@@ -22,9 +22,9 @@ export async function POST(req: Request) {
     }
 
     const res = await query(
-      `INSERT INTO suppliers (name, category, phone, address, opening_balance, due_date)
-       VALUES ($1,$2,$3,$4,$5,$6) RETURNING id`,
-      [name, category, phone, address, Math.max(0, openingBalance), dueDate]
+      `INSERT INTO suppliers (shop_id, name, category, phone, address, opening_balance, due_date)
+       VALUES ($1,$2,$3,$4,$5,$6,$7) RETURNING id`,
+      [active.shopId, name, category, phone, address, Math.max(0, openingBalance), dueDate]
     );
 
     return NextResponse.json({ id: res.rows[0].id }, { status: 201 });

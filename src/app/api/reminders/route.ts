@@ -1,10 +1,10 @@
 import { NextResponse } from 'next/server';
-import { getSession } from '@/lib/auth';
+import { getActiveShopSession } from '@/lib/auth';
 import { query } from '@/lib/db';
 
 export async function POST(req: Request) {
-  const session = await getSession();
-  if (!session) {
+  const active = await getActiveShopSession();
+  if (!active) {
     return NextResponse.json({ error: 'অনুমোদিত নয়।' }, { status: 401 });
   }
 
@@ -24,10 +24,18 @@ export async function POST(req: Request) {
       return NextResponse.json({ error: 'ক্রেতা ও মেসেজ আবশ্যক।' }, { status: 400 });
     }
 
+    const cCheck = await query('SELECT id FROM customers WHERE id = $1 AND shop_id = $2', [
+      customerId,
+      active.shopId,
+    ]);
+    if (cCheck.rows.length === 0) {
+      return NextResponse.json({ error: 'ক্রেতা পাওয়া যায়নি।' }, { status: 404 });
+    }
+
     const res = await query(
-      `INSERT INTO due_reminders (customer_id, channel, phone, due_amount, message, remind_from_date, status)
-       VALUES ($1,$2,$3,$4,$5,$6,$7) RETURNING id`,
-      [customerId, channel, phone, dueAmount, message, remindFromDate, status]
+      `INSERT INTO due_reminders (shop_id, customer_id, channel, phone, due_amount, message, remind_from_date, status)
+       VALUES ($1,$2,$3,$4,$5,$6,$7,$8) RETURNING id`,
+      [active.shopId, customerId, channel, phone, dueAmount, message, remindFromDate, status]
     );
 
     return NextResponse.json({ id: res.rows[0].id }, { status: 201 });

@@ -1,14 +1,13 @@
 'use client';
 
 import React, { useState } from 'react';
-import { Eye, EyeOff, Lock, LogIn, User } from 'lucide-react';
+import { Eye, EyeOff, Lock, LogIn, ShieldCheck, Store, User } from 'lucide-react';
 
 interface LoginViewProps {
-  shopName: string;
   onSuccess: () => void;
 }
 
-export default function LoginView({ shopName, onSuccess }: LoginViewProps) {
+export default function LoginView({ onSuccess }: LoginViewProps) {
   const [username, setUsername] = useState('');
   const [password, setPassword] = useState('');
   const [showPass, setShowPass] = useState(false);
@@ -38,9 +37,9 @@ export default function LoginView({ shopName, onSuccess }: LoginViewProps) {
     }
   }
 
-  function fillDemo() {
-    setUsername('admin');
-    setPassword('admin123');
+  function fillCreds(u: string, p: string) {
+    setUsername(u);
+    setPassword(p);
     setError('');
   }
 
@@ -52,8 +51,8 @@ export default function LoginView({ shopName, onSuccess }: LoginViewProps) {
         </div>
 
         <div className="login-title">
-          <h1>অ্যাডমিন লগইন</h1>
-          <p>{shopName} · মুদি ম্যানেজার</p>
+          <h1>মুদি – দোকান ম্যানেজার</h1>
+          <p>সুপার অ্যাডমিন অথবা আপনার দোকানের অ্যাকাউন্টে লগইন করুন</p>
         </div>
 
         <form className="login-card" onSubmit={handleSubmit} id="login-form">
@@ -129,24 +128,71 @@ export default function LoginView({ shopName, onSuccess }: LoginViewProps) {
           </div>
         </form>
 
-        <div className="login-hint-card">
-          <div className="login-hint-title">
-            <span>লগইন তথ্য</span>
+        <div className="login-hint-card" style={{ display: 'flex', flexDirection: 'column', gap: 10 }}>
+          <div className="login-hint-title" style={{ marginBottom: 0 }}>
+            <span>ডেমো লগইন তথ্য</span>
+          </div>
+
+          <div
+            style={{
+              display: 'flex',
+              alignItems: 'center',
+              justifyContent: 'space-between',
+              gap: 8,
+              padding: '8px 10px',
+              borderRadius: 10,
+              background: 'var(--surface-subtle)',
+              border: '1px solid var(--border)',
+            }}
+          >
+            <div style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
+              <ShieldCheck size={16} style={{ color: 'var(--brand)' }} />
+              <div style={{ fontSize: 12.5 }}>
+                <strong>সুপার অ্যাডমিন</strong>
+                <div style={{ color: 'var(--text-muted)' }}>
+                  <code>superadmin</code> / <code>super123</code>
+                </div>
+              </div>
+            </div>
             <button
+              id="fill-superadmin-btn"
               type="button"
-              onClick={fillDemo}
-              style={{ color: 'var(--brand)', fontSize: 12, fontWeight: 600 }}
+              className="btn btn-outline btn-xs"
+              onClick={() => fillCreds('superadmin', 'super123')}
             >
-              অটো-পূরণ করুন
+              পূরণ করুন
             </button>
           </div>
-          <div className="login-hint-row">
-            <span>ইউজারনেম</span>
-            <code>admin</code>
-          </div>
-          <div className="login-hint-row">
-            <span>পাসওয়ার্ড</span>
-            <code>admin123</code>
+
+          <div
+            style={{
+              display: 'flex',
+              alignItems: 'center',
+              justifyContent: 'space-between',
+              gap: 8,
+              padding: '8px 10px',
+              borderRadius: 10,
+              background: 'var(--surface-subtle)',
+              border: '1px solid var(--border)',
+            }}
+          >
+            <div style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
+              <Store size={16} style={{ color: 'var(--green)' }} />
+              <div style={{ fontSize: 12.5 }}>
+                <strong>ডেমো দোকান (রহিম গ্রোসারি)</strong>
+                <div style={{ color: 'var(--text-muted)' }}>
+                  <code>admin</code> / <code>admin123</code>
+                </div>
+              </div>
+            </div>
+            <button
+              id="fill-demo-shop-btn"
+              type="button"
+              className="btn btn-outline btn-xs"
+              onClick={() => fillCreds('admin', 'admin123')}
+            >
+              পূরণ করুন
+            </button>
           </div>
         </div>
       </div>

@@ -1,24 +1,27 @@
 'use client';
 
 import React, { useState } from 'react';
-import { Camera, KeyRound, User, X } from 'lucide-react';
-import type { ShopProfile } from '@/lib/types';
-import { getInitialsBn } from '@/lib/format';
+import { Camera, KeyRound, Layers, User, X } from 'lucide-react';
+import type { ShopProfile, SubscriptionPayment } from '@/lib/types';
+import { SAAS_PLANS } from '@/lib/plans';
+import { formatBnDateMedium, formatTaka, getInitialsBn, toBnDigits } from '@/lib/format';
 
 interface ProfileModalProps {
   profile: ShopProfile;
-  initialTab?: 'profile' | 'password';
+  payments: SubscriptionPayment[];
+  initialTab?: 'profile' | 'password' | 'plan';
   onClose: () => void;
   onUpdated: (msg: string) => void;
 }
 
 export default function ProfileModal({
   profile,
+  payments,
   initialTab = 'profile',
   onClose,
   onUpdated,
 }: ProfileModalProps) {
-  const [tab, setTab] = useState<'profile' | 'password'>(initialTab);
+  const [tab, setTab] = useState<'profile' | 'password' | 'plan'>(initialTab);
   const [ownerName, setOwnerName] = useState(profile.ownerName);
   const [shopName, setShopName] = useState(profile.shopName);
   const [shopPhone, setShopPhone] = useState(profile.shopPhone);
@@ -101,9 +104,9 @@ export default function ProfileModal({
 
   return (
     <div className="modal-backdrop" onClick={onClose}>
-      <div className="modal-box" onClick={(e) => e.stopPropagation()}>
+      <div className="modal-box wide" onClick={(e) => e.stopPropagation()}>
         <div className="modal-head">
-          <h3>প্রোফাইল ও নিরাপত্তা</h3>
+          <h3>প্রোফাইল, প্যাকেজ ও নিরাপত্তা</h3>
           <button className="btn-icon" onClick={onClose} aria-label="বন্ধ করুন">
             <X size={18} />
           </button>
@@ -121,7 +124,19 @@ export default function ProfileModal({
               }}
             >
               <User size={15} />
-              দোকান ও মালিকের তথ্য
+              দোকান ও তথ্য
+            </button>
+            <button
+              type="button"
+              style={{ flex: 1, display: 'flex', alignItems: 'center', justifyContent: 'center', gap: 6 }}
+              className={`seg-btn ${tab === 'plan' ? 'active' : ''}`}
+              onClick={() => {
+                setTab('plan');
+                setError('');
+              }}
+            >
+              <Layers size={15} />
+              প্যাকেজ ও বিল
             </button>
             <button
               type="button"
@@ -133,12 +148,12 @@ export default function ProfileModal({
               }}
             >
               <KeyRound size={15} />
-              পাসওয়ার্ড বদলান
+              পাসওয়ার্ড
             </button>
           </div>
         </div>
 
-        {tab === 'profile' ? (
+        {tab === 'profile' && (
           <form onSubmit={saveProfile}>
             <div className="modal-body">
               <div style={{ display: 'flex', alignItems: 'center', gap: 16 }}>
@@ -224,19 +239,135 @@ export default function ProfileModal({
               </button>
             </div>
           </form>
-        ) : (
+        )}
+
+        {tab === 'plan' && (
+          <div className="modal-body">
+            <div
+              style={{
+                background: 'var(--brand-soft)',
+                border: '1px solid var(--brand-border)',
+                borderRadius: 14,
+                padding: 16,
+                display: 'flex',
+                justifyContent: 'space-between',
+                alignItems: 'center',
+                flexWrap: 'wrap',
+                gap: 12,
+              }}
+            >
+              <div>
+                <div style={{ fontSize: 12.5, color: 'var(--text-secondary)' }}>আপনার বর্তমান প্যাকেজ</div>
+                <strong style={{ fontSize: 20 }}>
+                  {profile.effectivePlanName} ·{' '}
+                  {profile.effectiveMonthlyFee === 0
+                    ? 'ফ্রি'
+                    : `${formatTaka(profile.effectiveMonthlyFee)}/মাস`}
+                </strong>
+                <div style={{ fontSize: 13, color: 'var(--text-secondary)', marginTop: 2 }}>
+                  বর্তমান ক্রেতা: <strong>{toBnDigits(profile.customerCount)}</strong>
+                  {profile.maxCustomers ? ` / ${toBnDigits(profile.maxCustomers)} জন` : ' জন (আনলিমিটেড)'}
+                </div>
+              </div>
+              <span
+                className={`pill ${
+                  profile.billingStatus === 'free'
+                    ? 'pill-green'
+                    : profile.billingStatus === 'paid'
+                      ? 'pill-blue'
+                      : 'pill-amber'
+                }`}
+              >
+                {profile.billingStatus === 'free'
+                  ? 'ফ্রি প্ল্যান'
+                  : profile.billingStatus === 'paid'
+                    ? 'বিল পরিশোধিত'
+                    : 'বিল বকেয়া'}
+              </span>
+            </div>
+
+            <div style={{ fontSize: 13, fontWeight: 700, color: 'var(--text-secondary)' }}>
+              সকল প্যাকেজ ও মাসিক চার্জ
+            </div>
+            <div style={{ display: 'flex', flexDirection: 'column', gap: 6 }}>
+              {SAAS_PLANS.map((p) => {
+                const isCurrent = p.code === profile.effectivePlanCode;
+                return (
+                  <div
+                    key={p.code}
+                    style={{
+                      display: 'flex',
+                      justifyContent: 'space-between',
+                      alignItems: 'center',
+                      padding: '10px 14px',
+                      borderRadius: 10,
+                      border: `1px solid ${isCurrent ? 'var(--brand)' : 'var(--border)'}`,
+                      background: isCurrent ? 'var(--brand-soft)' : 'var(--surface-subtle)',
+                    }}
+                  >
+                    <div>
+                      <strong>{p.nameBn}</strong>
+                      <span style={{ fontSize: 12.5, color: 'var(--text-muted)', marginLeft: 8 }}>
+                        ({p.rangeLabelBn})
+                      </span>
+                    </div>
+                    <strong>
+                      {p.monthlyFee === 0 ? 'ফ্রি' : `${formatTaka(p.monthlyFee)}/মাস`}
+                    </strong>
+                  </div>
+                );
+              })}
+            </div>
+
+            {payments.length > 0 && (
+              <div>
+                <div
+                  style={{
+                    fontSize: 13,
+                    fontWeight: 700,
+                    color: 'var(--text-secondary)',
+                    marginBottom: 6,
+                  }}
+                >
+                  আপনার বিল পরিশোধের ইতিহাস
+                </div>
+                {payments.slice(0, 5).map((pay) => (
+                  <div
+                    key={pay.id}
+                    style={{
+                      display: 'flex',
+                      justifyContent: 'space-between',
+                      fontSize: 13,
+                      padding: '6px 0',
+                      borderBottom: '1px solid var(--border)',
+                    }}
+                  >
+                    <span>
+                      {formatBnDateMedium(pay.paidAt)} · {pay.billingMonth} ({pay.method})
+                    </span>
+                    <strong style={{ color: 'var(--green)' }}>{formatTaka(pay.amount)}</strong>
+                  </div>
+                ))}
+              </div>
+            )}
+          </div>
+        )}
+
+        {tab === 'password' && (
           <form onSubmit={savePassword}>
             <div className="modal-body">
-              <div className="field">
-                <label>বর্তমান পাসওয়ার্ড</label>
-                <input
-                  type="password"
-                  className="input"
-                  value={currentPassword}
-                  onChange={(e) => setCurrentPassword(e.target.value)}
-                  required
-                />
-              </div>
+              {!profile.isImpersonating && (
+                <div className="field">
+                  <label>বর্তমান পাসওয়ার্ড</label>
+                  <input
+                    type="password"
+                    className="input"
+                    value={currentPassword}
+                    onChange={(e) => setCurrentPassword(e.target.value)}
+                    required
+                  />
+                </div>
+              )}
               <div className="field">
                 <label>নতুন পাসওয়ার্ড</label>
                 <input

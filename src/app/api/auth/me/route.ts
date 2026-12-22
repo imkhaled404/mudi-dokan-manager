@@ -4,36 +4,50 @@ import { query } from '@/lib/db';
 
 export async function GET() {
   try {
-    // Also expose shop_name for login screen branding even when logged out
-    const shopRes = await query(
-      `SELECT id, username, owner_name, owner_role, shop_name, shop_phone, shop_address, avatar_url
-       FROM shop_settings ORDER BY id ASC LIMIT 1`
-    );
-    const shop = shopRes.rows[0];
     const session = await getSession();
+    if (!session) {
+      return NextResponse.json({ authenticated: false });
+    }
 
-    if (!session || !shop) {
+    if (session.role === 'super_admin') {
+      const saRes = await query(
+        'SELECT id, username, full_name FROM super_admins WHERE id = $1 LIMIT 1',
+        [session.userId]
+      );
+      if (saRes.rows.length === 0) {
+        return NextResponse.json({ authenticated: false });
+      }
+      const admin = saRes.rows[0];
       return NextResponse.json({
-        authenticated: false,
-        shopName: shop?.shop_name || 'রহিম গ্রোসারি',
+        authenticated: true,
+        role: 'super_admin',
+        impersonatingShopId: session.impersonatingShopId || null,
+        admin: {
+          id: admin.id,
+          username: admin.username,
+          fullName: admin.full_name,
+        },
       });
+    }
+
+    const shopId = session.shopId || session.userId;
+    const shopRes = await query(
+      `SELECT id, username, owner_name, owner_role, shop_name, status
+       FROM shop_settings WHERE id = $1 LIMIT 1`,
+      [shopId]
+    );
+    if (shopRes.rows.length === 0 || shopRes.rows[0].status === 'suspended') {
+      return NextResponse.json({ authenticated: false });
     }
 
     return NextResponse.json({
       authenticated: true,
-      profile: {
-        id: shop.id,
-        username: shop.username,
-        ownerName: shop.owner_name,
-        ownerRole: shop.owner_role,
-        shopName: shop.shop_name,
-        shopPhone: shop.shop_phone,
-        shopAddress: shop.shop_address,
-        avatarUrl: shop.avatar_url,
-      },
+      role: 'shop',
+      shopId: shopRes.rows[0].id,
+      shopName: shopRes.rows[0].shop_name,
     });
   } catch (err) {
     console.error('Auth me error:', err);
-    return NextResponse.json({ authenticated: false, shopName: 'রহিম গ্রোসারি' }, { status: 500 });
+    return NextResponse.json({ authenticated: false }, { status: 500 });
   }
 }

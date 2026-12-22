@@ -3,6 +3,7 @@
 import React, { useCallback, useEffect, useMemo, useState } from 'react';
 import {
   AlertTriangle,
+  ArrowLeft,
   BarChart3,
   Bell,
   BookOpen,
@@ -10,6 +11,7 @@ import {
   ChevronDown,
   Home,
   KeyRound,
+  Layers,
   LogOut,
   Menu,
   MessageCircle,
@@ -19,6 +21,7 @@ import {
   PanelLeftClose,
   PanelLeftOpen,
   Plus,
+  ShieldCheck,
   ShoppingBag,
   ShoppingCart,
   Sun,
@@ -52,6 +55,7 @@ import ProfileModal from './ProfileModal';
 
 interface MudiAppProps {
   onLoggedOut: () => void;
+  onExitImpersonation?: () => void;
 }
 
 type NavKey =
@@ -77,7 +81,7 @@ const NAV_ITEMS: Array<{ key: NavKey; label: string; icon: React.ComponentType<{
   { key: 'reports', label: 'রিপোর্ট', icon: BarChart3 },
 ];
 
-export default function MudiApp({ onLoggedOut }: MudiAppProps) {
+export default function MudiApp({ onLoggedOut, onExitImpersonation }: MudiAppProps) {
   const [data, setData] = useState<BootstrapData | null>(null);
   const [loading, setLoading] = useState(true);
   const [activeTab, setActiveTab] = useState<NavKey>('overview');
@@ -85,11 +89,10 @@ export default function MudiApp({ onLoggedOut }: MudiAppProps) {
   const [mobileMenuOpen, setMobileMenuOpen] = useState(false);
   const [theme, setTheme] = useState<'light' | 'dark'>('light');
 
-  // Popovers & Modals
   const [notifOpen, setNotifOpen] = useState(false);
   const [profileMenuOpen, setProfileMenuOpen] = useState(false);
   const [expenseModalOpen, setExpenseModalOpen] = useState(false);
-  const [profileModal, setProfileModal] = useState<'profile' | 'password' | null>(null);
+  const [profileModal, setProfileModal] = useState<'profile' | 'password' | 'plan' | null>(null);
   const [reminderCustomer, setReminderCustomer] = useState<Customer | null>(null);
   const [ledgerTarget, setLedgerTarget] = useState<{
     mode: 'supplier' | 'customer';
@@ -108,7 +111,7 @@ export default function MudiApp({ onLoggedOut }: MudiAppProps) {
 
   const loadData = useCallback(async () => {
     const res = await fetch('/api/bootstrap', { cache: 'no-store' });
-    if (res.status === 401) {
+    if (res.status === 401 || res.status === 403) {
       onLoggedOut();
       return;
     }
@@ -138,6 +141,15 @@ export default function MudiApp({ onLoggedOut }: MudiAppProps) {
   async function handleLogout() {
     await fetch('/api/auth/logout', { method: 'POST' });
     onLoggedOut();
+  }
+
+  async function handleReturnToAdmin() {
+    await fetch('/api/admin/impersonate', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ shopId: null }),
+    });
+    if (onExitImpersonation) onExitImpersonation();
   }
 
   function navigateTo(tab: string) {
@@ -240,10 +252,41 @@ export default function MudiApp({ onLoggedOut }: MudiAppProps) {
           })}
         </nav>
 
-        <div className="sidebar-footer hide-mobile">
+        <div className="sidebar-footer">
+          {!sidebarCollapsed && (
+            <button
+              type="button"
+              onClick={() => setProfileModal('plan')}
+              style={{
+                width: '100%',
+                textAlign: 'left',
+                padding: '10px 12px',
+                borderRadius: 11,
+                background: 'rgba(255,255,255,0.06)',
+                border: '1px solid rgba(255,255,255,0.08)',
+                marginBottom: 8,
+                color: '#e2e8f0',
+              }}
+            >
+              <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', fontSize: 12.5 }}>
+                <strong style={{ color: '#fff' }}>{data.profile.effectivePlanName} প্যাকেজ</strong>
+                <span style={{ color: '#fb923c', fontWeight: 700 }}>
+                  {data.profile.effectiveMonthlyFee === 0
+                    ? 'ফ্রি'
+                    : `${formatTaka(data.profile.effectiveMonthlyFee)}/মাস`}
+                </span>
+              </div>
+              <div style={{ fontSize: 11.5, color: '#94a3b8', marginTop: 3 }}>
+                ক্রেতা: {toBnDigits(data.profile.customerCount)}
+                {data.profile.maxCustomers
+                  ? ` / ${toBnDigits(data.profile.maxCustomers)}`
+                  : ' (আনলিমিটেড)'}
+              </div>
+            </button>
+          )}
           <button
             type="button"
-            className="nav-item"
+            className="nav-item hide-mobile"
             onClick={() => setSidebarCollapsed((c) => !c)}
           >
             {sidebarCollapsed ? <PanelLeftOpen size={18} /> : <PanelLeftClose size={18} />}
@@ -254,6 +297,40 @@ export default function MudiApp({ onLoggedOut }: MudiAppProps) {
 
       {/* Main Content Area */}
       <div className={`main-area ${sidebarCollapsed ? 'collapsed' : ''}`}>
+        {/* Super Admin Impersonation Bar */}
+        {data.profile.isImpersonating && (
+          <div
+            className="no-print"
+            style={{
+              background: '#1e293b',
+              color: '#f8fafc',
+              padding: '9px 20px',
+              display: 'flex',
+              alignItems: 'center',
+              justifyContent: 'space-between',
+              gap: 12,
+              flexWrap: 'wrap',
+              fontSize: 13.5,
+            }}
+          >
+            <div style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
+              <ShieldCheck size={16} style={{ color: '#fb923c' }} />
+              <span>
+                সুপার অ্যাডমিন ভিউ: <strong>{data.profile.shopName}</strong> ({data.profile.username})
+              </span>
+            </div>
+            <button
+              id="return-to-superadmin-btn"
+              type="button"
+              className="btn btn-primary btn-xs"
+              onClick={handleReturnToAdmin}
+            >
+              <ArrowLeft size={14} />
+              সুপার অ্যাডমিন প্যানেলে ফিরে যান
+            </button>
+          </div>
+        )}
+
         <header className="top-header">
           <div className="header-left">
             <button
@@ -484,6 +561,17 @@ export default function MudiApp({ onLoggedOut }: MudiAppProps) {
                       style={{ justifyContent: 'flex-start', border: 'none' }}
                       onClick={() => {
                         setProfileMenuOpen(false);
+                        setProfileModal('plan');
+                      }}
+                    >
+                      <Layers size={15} />
+                      প্যাকেজ ও বিল
+                    </button>
+                    <button
+                      className="btn btn-outline btn-sm"
+                      style={{ justifyContent: 'flex-start', border: 'none' }}
+                      onClick={() => {
+                        setProfileMenuOpen(false);
                         setProfileModal('password');
                       }}
                     >
@@ -642,6 +730,7 @@ export default function MudiApp({ onLoggedOut }: MudiAppProps) {
       {profileModal && (
         <ProfileModal
           profile={data.profile}
+          payments={data.subscriptionPayments}
           initialTab={profileModal}
           onClose={() => setProfileModal(null)}
           onUpdated={async (msg) => {

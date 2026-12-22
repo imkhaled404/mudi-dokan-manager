@@ -1,5 +1,8 @@
+import type { PlanCode } from './plans';
+
 export interface ShopProfile {
   id: number;
+  shopId: number;
   username: string;
   ownerName: string;
   ownerRole: string;
@@ -7,6 +10,23 @@ export interface ShopProfile {
   shopPhone: string;
   shopAddress: string;
   avatarUrl: string;
+  planCode: PlanCode;
+  enforceLimit: boolean;
+  status: 'active' | 'suspended';
+  billingStatus: 'free' | 'paid' | 'due';
+  nextBillingDate: string | null;
+  customerCount: number;
+  effectiveMonthlyFee: number;
+  effectivePlanCode: PlanCode;
+  effectivePlanName: string;
+  maxCustomers: number | null;
+  isImpersonating?: boolean;
+}
+
+export interface SuperAdminProfile {
+  id: number;
+  username: string;
+  fullName: string;
 }
 
 export interface Product {
@@ -122,6 +142,19 @@ export interface Expense {
   expenseDate: string;
 }
 
+export interface SubscriptionPayment {
+  id: number;
+  shopId: number;
+  shopName?: string;
+  ownerName?: string;
+  planCode: PlanCode;
+  amount: number;
+  billingMonth: string;
+  method: string;
+  note: string;
+  paidAt: string;
+}
+
 export interface BootstrapData {
   profile: ShopProfile;
   products: Product[];
@@ -132,4 +165,44 @@ export interface BootstrapData {
   supplierTransactions: SupplierTransaction[];
   expenses: Expense[];
   dueReminders: DueReminder[];
+  subscriptionPayments: SubscriptionPayment[];
+}
+
+export interface AdminShopSummary {
+  id: number;
+  username: string;
+  shopName: string;
+  ownerName: string;
+  shopPhone: string;
+  shopAddress: string;
+  planCode: PlanCode;
+  effectivePlanCode: PlanCode;
+  effectivePlanName: string;
+  monthlyFee: number;
+  maxCustomers: number | null;
+  enforceLimit: boolean;
+  status: 'active' | 'suspended';
+  billingStatus: 'free' | 'paid' | 'due';
+  nextBillingDate: string | null;
+  customerCount: number;
+  productCount: number;
+  salesCount: number;
+  totalSalesAmount: number;
+  lastPaidAt: string | null;
+  createdAt: string;
+}
+
+export interface AdminOverviewData {
+  admin: SuperAdminProfile;
+  shops: AdminShopSummary[];
+  payments: SubscriptionPayment[];
+  stats: {
+    totalShops: number;
+    activeShops: number;
+    suspendedShops: number;
+    totalCustomers: number;
+    estimatedMrr: number;
+    collectedThisMonth: number;
+    dueShopsCount: number;
+  };
 }
