@@ -1,36 +1,28 @@
-This is a [Next.js](https://nextjs.org) project bootstrapped with [`create-next-app`](https://nextjs.org/docs/app/api-reference/cli/create-next-app).
+# মুদি – দোকান ম্যানেজার
 
-## Getting Started
+আপনার মুদি দোকানের পুরো হিসাব এক জায়গায়, বাংলায়। Next.js, Neon Postgres এবং Vercel দিয়ে তৈরি।
 
-First, run the development server:
+## প্রধান সুবিধাসমূহ
+
+- **দ্রুত বিক্রি (POS বিলিং)**: পণ্যে ট্যাপ করেই বিল, স্টক স্বয়ংক্রিয়ভাবে কমানো ও স্টক-সতর্কতা, নগদ ও বাকি বিক্রি।
+- **বিক্রির তালিকা**: আজ, দৈনিক, সাপ্তাহিক, মাসিক ও কাস্টম তারিখ ফিল্টার; নগদ/বাকি ফিল্টার; প্রতিটি বিলের বিস্তারিত ও মুনাফা।
+- **ইনভেন্টরি ও স্টক**: পণ্য যোগ/সম্পাদনা/মোছা, স্টক গ্রহণ, স্টক সমন্বয় ও কম স্টক অ্যালার্ট।
+- **বাকির খাতা ও বকেয়া মেসেজ রিমাইন্ডার**: ক্রেতাদের পাওনা হিসাব, আংশিক/পূর্ণ আদায়, এবং **WhatsApp / SMS / কপি / আগামী সোমবার থেকে শিডিউল রিমাইন্ডার** মেসেজ ও ইতিহাস।
+- **সরবরাহকারী**: সরবরাহকারীর দেনা, তারিখ পেরোনো বিল ও পরিশোধের ইতিহাস।
+- **হিসাবের খাতা**: মাসওয়ারি আগের জের, নতুন বাকি, আদায়/পরিশোধ ও শেষ জের (CSV ও প্রিন্ট)।
+- **খরচের হিসাব**: দোকানের খরচ ও মালিকের ব্যক্তিগত খরচ আলাদা হিসাব।
+- **রিপোর্ট ও লাভ-ক্ষতি**: নির্দিষ্ট সময়ের লাভ-ক্ষতি, নগদ প্রবাহ, বাকির বয়স-বিশ্লেষণ ও সবচেয়ে বেশি বিক্রি হওয়া পণ্য।
+- **নিরাপত্তা ও থিম**: ইউজারনেম/পাসওয়ার্ড লগইন, প্রোফাইল ও পাসওয়ার্ড পরিবর্তন, ডার্ক/লাইট মোড এবং মোবাইল-বান্ধব নিচের মেনু।
+
+## ডিফল্ট লগইন
+
+- **ইউজারনেম**: `admin`
+- **পাসওয়ার্ড**: `admin123`
+
+## লোকাল রান
 
 ```bash
+npm install
+# .env.local ফাইলে DATABASE_URL এবং AUTH_SECRET সেট করুন
 npm run dev
-# or
-yarn dev
-# or
-pnpm dev
-# or
-bun dev
 ```
-
-Open [http://localhost:3000](http://localhost:3000) with your browser to see the result.
-
-You can start editing the page by modifying `app/page.tsx`. The page auto-updates as you edit the file.
-
-This project uses [`next/font`](https://nextjs.org/docs/app/building-your-application/optimizing/fonts) to automatically optimize and load [Geist](https://vercel.com/font), a new font family for Vercel.
-
-## Learn More
-
-To learn more about Next.js, take a look at the following resources:
-
-- [Next.js Documentation](https://nextjs.org/docs) - learn about Next.js features and API.
-- [Learn Next.js](https://nextjs.org/learn) - an interactive Next.js tutorial.
-
-You can check out [the Next.js GitHub repository](https://github.com/vercel/next.js) - your feedback and contributions are welcome!
-
-## Deploy on Vercel
-
-The easiest way to deploy your Next.js app is to use the [Vercel Platform](https://vercel.com/new?utm_medium=default-template&filter=next.js&utm_source=create-next-app&utm_campaign=create-next-app-readme) from the creators of Next.js.
-
-Check out our [Next.js deployment documentation](https://nextjs.org/docs/app/building-your-application/deploying) for more details.
