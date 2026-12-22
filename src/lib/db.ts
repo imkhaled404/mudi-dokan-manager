@@ -271,6 +271,9 @@ async function initSchemaAndSeed(): Promise<void> {
       created_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
       reviewed_at TIMESTAMPTZ
     );
+    ALTER TABLE shop_registrations ADD COLUMN IF NOT EXISTS selected_plan_code TEXT NOT NULL DEFAULT 'free';
+    ALTER TABLE shop_registrations ADD COLUMN IF NOT EXISTS plan_fee NUMERIC(12,2) NOT NULL DEFAULT 0;
+    ALTER TABLE shop_registrations ADD COLUMN IF NOT EXISTS total_payable NUMERIC(12,2) NOT NULL DEFAULT 100;
     CREATE INDEX IF NOT EXISTS idx_shop_registrations_status ON shop_registrations(status, created_at DESC);
 
     CREATE TABLE IF NOT EXISTS payment_requests (

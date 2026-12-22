@@ -68,10 +68,19 @@ export async function PATCH(
         );
       }
 
+      const chosenPlan =
+        body.planCode && ['free', 'starter', 'standard', 'pro', 'unlimited'].includes(body.planCode)
+          ? body.planCode
+          : reg.selected_plan_code || 'free';
+      const nextBillingDate =
+        chosenPlan === 'free'
+          ? null
+          : new Date(Date.now() + 30 * 24 * 60 * 60 * 1000).toISOString().slice(0, 10);
+
       const shopIns = await client.query(
         `INSERT INTO shop_settings
-          (username, password_hash, owner_name, owner_role, shop_name, shop_phone, shop_address, plan_code, enforce_limit, status, billing_status)
-         VALUES ($1,$2,$3,'মালিক',$4,$5,$6,$7,TRUE,'active',$8)
+          (username, password_hash, owner_name, owner_role, shop_name, shop_phone, shop_address, plan_code, enforce_limit, status, billing_status, next_billing_date)
+         VALUES ($1,$2,$3,'মালিক',$4,$5,$6,$7,TRUE,'active',$8,$9)
          RETURNING id`,
         [
           reg.desired_username.toLowerCase(),
@@ -80,23 +89,26 @@ export async function PATCH(
           reg.shop_name,
           reg.shop_phone,
           reg.shop_address || '',
-          planCode,
-          planCode === 'free' ? 'free' : 'paid',
+          chosenPlan,
+          chosenPlan === 'free' ? 'free' : 'paid',
+          nextBillingDate,
         ]
       );
       createdShopId = shopIns.rows[0].id;
 
-      // Record the ৳100 one-time registration fee in subscription_payments for accurate revenue tracking
+      // Record registration fee + first month package total in subscription_payments
       const billingMonth = new Date().toISOString().slice(0, 7);
+      const totalPaid = Number(reg.total_payable ?? reg.reg_fee ?? 100);
       await client.query(
         `INSERT INTO subscription_payments (shop_id, plan_code, amount, billing_month, method, note)
-         VALUES ($1, 'free', $2, $3, $4, $5)`,
+         VALUES ($1, $2, $3, $4, $5, $6)`,
         [
           createdShopId,
-          Number(reg.reg_fee || 100),
+          chosenPlan,
+          totalPaid,
           billingMonth,
           reg.payment_method,
-          `রেজিস্ট্রেশন ফি · TrxID: ${reg.trx_id} (${reg.sender_phone})`,
+          `রেজিস্ট্রেশন (৳${reg.reg_fee ?? 100}) + প্যাকেজ (৳${reg.plan_fee ?? 0}) · TrxID: ${reg.trx_id}`,
         ]
       );
     }

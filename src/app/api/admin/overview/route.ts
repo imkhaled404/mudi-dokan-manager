@@ -55,7 +55,8 @@ export async function GET() {
       `),
       query(`
         SELECT id, shop_name, owner_name, shop_phone, shop_address, desired_username,
-               reg_fee, payment_method, sender_phone, trx_id, note, status, admin_note,
+               selected_plan_code, reg_fee, plan_fee, total_payable, payment_method,
+               sender_phone, trx_id, note, status, admin_note,
                created_shop_id, created_at, reviewed_at
         FROM shop_registrations
         ORDER BY CASE WHEN status = 'pending' THEN 0 ELSE 1 END, created_at DESC
@@ -147,24 +148,32 @@ export async function GET() {
       reviewedAt: r.reviewed_at ? new Date(r.reviewed_at).toISOString() : null,
     }));
 
-    const shopRegistrations = regRes.rows.map((r) => ({
-      id: r.id,
-      shopName: r.shop_name,
-      ownerName: r.owner_name,
-      shopPhone: r.shop_phone,
-      shopAddress: r.shop_address || '',
-      desiredUsername: r.desired_username,
-      regFee: Number(r.reg_fee ?? 100),
-      paymentMethod: r.payment_method,
-      senderPhone: r.sender_phone,
-      trxId: r.trx_id,
-      note: r.note || '',
-      status: r.status as 'pending' | 'approved' | 'rejected',
-      adminNote: r.admin_note || '',
-      createdShopId: r.created_shop_id,
-      createdAt: new Date(r.created_at).toISOString(),
-      reviewedAt: r.reviewed_at ? new Date(r.reviewed_at).toISOString() : null,
-    }));
+    const shopRegistrations = regRes.rows.map((r) => {
+      const regFee = Number(r.reg_fee ?? 100);
+      const planFee = Number(r.plan_fee ?? 0);
+      const totalPayable = Number(r.total_payable ?? regFee + planFee);
+      return {
+        id: r.id,
+        shopName: r.shop_name,
+        ownerName: r.owner_name,
+        shopPhone: r.shop_phone,
+        shopAddress: r.shop_address || '',
+        desiredUsername: r.desired_username,
+        selectedPlanCode: (r.selected_plan_code || 'free') as PlanCode,
+        regFee,
+        planFee,
+        totalPayable,
+        paymentMethod: r.payment_method,
+        senderPhone: r.sender_phone,
+        trxId: r.trx_id,
+        note: r.note || '',
+        status: r.status as 'pending' | 'approved' | 'rejected',
+        adminNote: r.admin_note || '',
+        createdShopId: r.created_shop_id,
+        createdAt: new Date(r.created_at).toISOString(),
+        reviewedAt: r.reviewed_at ? new Date(r.reviewed_at).toISOString() : null,
+      };
+    });
 
     const auditLogs: AuditLogEntry[] = auditRes.rows.map((r) => ({
       id: r.id,

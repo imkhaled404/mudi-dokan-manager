@@ -398,15 +398,17 @@ export default function SuperAdminApp({
     reg: ShopRegistration,
     decision: 'approved' | 'rejected'
   ) {
+    const chosenPlan = getPlanByCode(reg.selectedPlanCode || 'free');
+    const totalPayable = reg.totalPayable || reg.regFee + (reg.planFee || 0);
     let adminNote = '';
     if (decision === 'rejected') {
-      const reason = prompt('বাতিল করার কারণ লিখুন (যেমন: ৳১০০ TrxID মেলেনি):');
+      const reason = prompt('বাতিল করার কারণ লিখুন (যেমন: পেমেন্ট TrxID মেলেনি):');
       if (reason === null) return;
       adminNote = reason;
     } else {
       if (
         !confirm(
-          `"${reg.shopName}" (${reg.desiredUsername})-এর ৳${reg.regFee} পেমেন্ট যাচাই করে দোকানটি অনুমোদন ও চালু করতে চান?`
+          `"${reg.shopName}" (${reg.desiredUsername})-এর নির্বাচিত "${chosenPlan.nameBn}" প্যাকেজ ও মোট ${formatTaka(totalPayable)} (রেজি ${formatTaka(reg.regFee)} + প্যাকেজ ${formatTaka(reg.planFee || 0)}) পেমেন্ট যাচাই করে দোকানটি অনুমোদন ও চালু করতে চান?`
         )
       ) {
         return;
@@ -416,7 +418,11 @@ export default function SuperAdminApp({
     const res = await fetch(`/api/admin/registrations/${reg.id}`, {
       method: 'PATCH',
       headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ decision, adminNote, planCode: 'free' }),
+      body: JSON.stringify({
+        decision,
+        adminNote,
+        planCode: reg.selectedPlanCode || 'free',
+      }),
     });
     const json = await res.json();
     if (!res.ok) {
@@ -425,7 +431,7 @@ export default function SuperAdminApp({
       await loadData();
       addToast(
         decision === 'approved'
-          ? `"${reg.shopName}" অনুমোদিত ও দোকান তৈরি সম্পন্ন হয়েছে!`
+          ? `"${reg.shopName}" (${chosenPlan.nameBn}) অনুমোদিত ও দোকান তৈরি সম্পন্ন হয়েছে!`
           : `"${reg.shopName}"-এর আবেদন বাতিল করা হয়েছে।`
       );
     }
@@ -437,10 +443,11 @@ export default function SuperAdminApp({
       addToast('আবেদনকারীর মোবাইল নম্বর নেই।', true);
       return;
     }
+    const chosenPlan = getPlanByCode(reg.selectedPlanCode || 'free');
     const msg =
       reg.status === 'approved'
-        ? `আসসালামু আলাইকুম ${reg.ownerName},\nঅভিনন্দন! আপনার "${reg.shopName}"-এর মুদি দোকান ম্যানেজার অ্যাকাউন্ট অনুমোদিত ও চালু হয়েছে।\nলগইন লিংক: ${window.location.origin}\nইউজারনেম: ${reg.desiredUsername}\nআপনার দেওয়া পাসওয়ার্ড দিয়ে এখনই লগইন করতে পারবেন। ধন্যবাদ!`
-        : `আসসালামু আলাইকুম ${reg.ownerName},\nআপনার "${reg.shopName}"-এর মুদি দোকান ম্যানেজার রেজিস্ট্রেশন আবেদন (TrxID: ${reg.trxId}) পেয়েছি। অনুমোদনের আগে কিছু তথ্য যাচাইয়ের জন্য যোগাযোগ করছি।`;
+        ? `আসসালামু আলাইকুম ${reg.ownerName},\nঅভিনন্দন! আপনার "${reg.shopName}"-এর মুদি দোকান ম্যানেজার (${chosenPlan.nameBn} প্যাকেজ) অ্যাকাউন্ট অনুমোদিত ও চালু হয়েছে।\nলগইন লিংক: ${window.location.origin}\nইউজারনেম: ${reg.desiredUsername}\nআপনার দেওয়া পাসওয়ার্ড দিয়ে এখনই লগইন করতে পারবেন। ধন্যবাদ!`
+        : `আসসালামু আলাইকুম ${reg.ownerName},\nআপনার "${reg.shopName}"-এর মুদি দোকান ম্যানেজার রেজিস্ট্রেশন আবেদন (${chosenPlan.nameBn} প্যাকেজ, TrxID: ${reg.trxId}) পেয়েছি। অনুমোদনের আগে কিছু তথ্য যাচাইয়ের জন্য যোগাযোগ করছি।`;
     window.open(`https://wa.me/${phone}?text=${encodeURIComponent(msg)}`, '_blank', 'noopener,noreferrer');
   }
 
@@ -1125,7 +1132,7 @@ export default function SuperAdminApp({
                   ওয়েবসাইট থেকে জমা দেওয়া নতুন দোকান রেজিস্ট্রেশন আবেদন
                 </h3>
                 <p style={{ fontSize: 12.5, color: 'var(--text-muted)' }}>
-                  দোকানদারের সাথে ফোন/WhatsApp-এ যোগাযোগ ও ৳১০০ রেজিস্ট্রেশন ফি (TrxID) যাচাই করে ১ ক্লিকে অনুমোদন করলেই দোকানটি চালু হয়ে যাবে।
+                  দোকানদারের নির্বাচিত প্যাকেজ ও পেমেন্ট (TrxID) যাচাই করে ১ ক্লিকে অনুমোদন করলেই সেই প্যাকেজসহ দোকানটি চালু হয়ে যাবে।
                 </p>
               </div>
               <div className="table-wrap">
@@ -1134,7 +1141,7 @@ export default function SuperAdminApp({
                     <tr>
                       <th>দোকান ও মালিক</th>
                       <th>যোগাযোগ ও ইউজারনেম</th>
-                      <th>রেজিস্ট্রেশন ফি (৳১০০)</th>
+                      <th>প্যাকেজ ও মোট পেমেন্ট</th>
                       <th>TrxID</th>
                       <th>স্ট্যাটাস</th>
                       <th className="text-right">অ্যাকশন</th>
@@ -1148,7 +1155,10 @@ export default function SuperAdminApp({
                         </td>
                       </tr>
                     ) : (
-                      data.shopRegistrations.map((reg) => (
+                      data.shopRegistrations.map((reg) => {
+                        const chosenPlan = getPlanByCode(reg.selectedPlanCode || 'free');
+                        const totalPayable = reg.totalPayable || reg.regFee + (reg.planFee || 0);
+                        return (
                         <tr key={reg.id}>
                           <td data-primary="true">
                             <strong style={{ fontSize: 15 }}>{reg.shopName}</strong>
@@ -1176,13 +1186,18 @@ export default function SuperAdminApp({
                               </div>
                             </div>
                           </td>
-                          <td data-label="রেজিস্ট্রেশন ফি">
+                          <td data-label="প্যাকেজ ও পেমেন্ট">
                             <div>
-                              <strong>
-                                {formatTaka(reg.regFee)} ({reg.paymentMethod})
-                              </strong>
+                              <span className="pill pill-brand" style={{ marginBottom: 4 }}>
+                                {chosenPlan.nameBn} ({chosenPlan.monthlyFee === 0 ? 'ফ্রি' : `${formatTaka(chosenPlan.monthlyFee)}/মাস`})
+                              </span>
+                              <div>
+                                <strong>
+                                  মোট {formatTaka(totalPayable)} ({reg.paymentMethod})
+                                </strong>
+                              </div>
                               <div style={{ fontSize: 12, color: 'var(--text-muted)' }}>
-                                প্রেরক: {reg.senderPhone}
+                                রেজি {formatTaka(reg.regFee)} + প্যাকেজ {formatTaka(reg.planFee || 0)} · প্রেরক: {reg.senderPhone}
                               </div>
                             </div>
                           </td>
@@ -1256,7 +1271,8 @@ export default function SuperAdminApp({
                             </div>
                           </td>
                         </tr>
-                      ))
+                        );
+                      })
                     )}
                   </tbody>
                 </table>

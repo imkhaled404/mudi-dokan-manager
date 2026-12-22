@@ -173,7 +173,10 @@ export interface ShopRegistration {
   shopPhone: string;
   shopAddress: string;
   desiredUsername: string;
+  selectedPlanCode: PlanCode;
   regFee: number;
+  planFee: number;
+  totalPayable: number;
   paymentMethod: string;
   senderPhone: string;
   trxId: string;
