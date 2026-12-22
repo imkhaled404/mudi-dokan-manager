@@ -501,7 +501,7 @@ export default function ReportsView({ data }: ReportsViewProps) {
           <h3 style={{ fontSize: 16.5, fontWeight: 700 }}>সবচেয়ে বেশি বিক্রি হওয়া পণ্য</h3>
         </div>
         <div className="table-wrap">
-          <table className="data-table">
+          <table className="data-table mobile-cards">
             <thead>
               <tr>
                 <th>পণ্য</th>
@@ -520,14 +520,18 @@ export default function ReportsView({ data }: ReportsViewProps) {
               ) : (
                 report.topProducts.map((p) => (
                   <tr key={p.name}>
-                    <td style={{ fontWeight: 600 }}>{p.name}</td>
-                    <td className="text-right">
+                    <td data-primary="true" style={{ fontWeight: 700 }}>{p.name}</td>
+                    <td data-label="বিক্রিত পরিমাণ" className="text-right">
                       {toBnDigits(p.qty)} {p.unit}
                     </td>
-                    <td className="text-right" style={{ fontWeight: 600 }}>
+                    <td data-label="মোট বিক্রি" className="text-right" style={{ fontWeight: 600 }}>
                       {formatTaka(p.revenue)}
                     </td>
-                    <td className="text-right" style={{ color: 'var(--green)', fontWeight: 700 }}>
+                    <td
+                      data-label="মোট মুনাফা"
+                      className="text-right"
+                      style={{ color: 'var(--green)', fontWeight: 700 }}
+                    >
                       {formatTaka(p.profit)}
                     </td>
                   </tr>

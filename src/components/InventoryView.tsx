@@ -251,8 +251,7 @@ export default function InventoryView({
           />
         </div>
         <select
-          className="select"
-          style={{ width: 200 }}
+          className="select mobile-full-select"
           value={category}
           onChange={(e) => setCategory(e.target.value)}
         >
@@ -269,10 +268,10 @@ export default function InventoryView({
         </button>
       </div>
 
-      {/* Products Table */}
+      {/* Products Table (auto-cards on mobile) */}
       <div className="card" style={{ overflow: 'hidden' }}>
         <div className="table-wrap">
-          <table className="data-table">
+          <table className="data-table mobile-cards">
             <thead>
               <tr>
                 <th>পণ্য</th>
@@ -291,35 +290,39 @@ export default function InventoryView({
                     : 0;
                 return (
                   <tr key={p.id}>
-                    <td>
-                      <div style={{ fontWeight: 700, fontSize: 14.5 }}>{p.name}</div>
+                    <td data-primary="true">
+                      <div style={{ fontWeight: 700, fontSize: 15 }}>{p.name}</div>
                       <div style={{ fontSize: 12, color: 'var(--text-muted)' }}>{p.category}</div>
                     </td>
-                    <td>
-                      <div style={{ display: 'flex', alignItems: 'center', gap: 7 }}>
-                        <strong style={{ color: isLow ? 'var(--red)' : 'var(--text)' }}>
-                          {toBnDigits(p.stock)} {p.unit}
-                        </strong>
-                        {isLow && <span className="pill pill-red">কম</span>}
-                      </div>
-                      <div style={{ fontSize: 12, color: 'var(--text-muted)' }}>
-                        অ্যালার্ট: {toBnDigits(p.alertThreshold)} বা কমে
-                      </div>
-                    </td>
-                    <td>{formatTaka(p.costPrice)}</td>
-                    <td>
-                      <div style={{ fontWeight: 600 }}>{formatTaka(p.sellPrice)}</div>
-                      <div
-                        style={{
-                          fontSize: 12,
-                          color: marginPct >= 0 ? 'var(--green)' : 'var(--red)',
-                          fontWeight: 600,
-                        }}
-                      >
-                        লাভ {toBnDigits(marginPct)}%
+                    <td data-label="স্টক">
+                      <div>
+                        <div style={{ display: 'flex', alignItems: 'center', gap: 7, justifyContent: 'flex-end' }}>
+                          <strong style={{ color: isLow ? 'var(--red)' : 'var(--text)' }}>
+                            {toBnDigits(p.stock)} {p.unit}
+                          </strong>
+                          {isLow && <span className="pill pill-red">কম</span>}
+                        </div>
+                        <div style={{ fontSize: 11.5, color: 'var(--text-muted)' }}>
+                          অ্যালার্ট: {toBnDigits(p.alertThreshold)} বা কমে
+                        </div>
                       </div>
                     </td>
-                    <td className="text-right">
+                    <td data-label="ক্রয়মূল্য">{formatTaka(p.costPrice)}</td>
+                    <td data-label="বিক্রয়মূল্য">
+                      <div>
+                        <div style={{ fontWeight: 600 }}>{formatTaka(p.sellPrice)}</div>
+                        <div
+                          style={{
+                            fontSize: 12,
+                            color: marginPct >= 0 ? 'var(--green)' : 'var(--red)',
+                            fontWeight: 600,
+                          }}
+                        >
+                          লাভ {toBnDigits(marginPct)}%
+                        </div>
+                      </div>
+                    </td>
+                    <td className="text-right" data-actions="true">
                       <div style={{ display: 'inline-flex', gap: 6, flexWrap: 'wrap', justifyContent: 'flex-end' }}>
                         <button
                           className="btn btn-secondary btn-xs"

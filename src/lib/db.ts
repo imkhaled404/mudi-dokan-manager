@@ -207,12 +207,66 @@ async function initSchemaAndSeed(): Promise<void> {
 
   // 2. Idempotent migration for pre-existing single-tenant DB tables on Neon
   await pool.query(`
+    ALTER TABLE super_admins ADD COLUMN IF NOT EXISTS token_version INT NOT NULL DEFAULT 1;
     ALTER TABLE shop_settings ADD COLUMN IF NOT EXISTS plan_code TEXT NOT NULL DEFAULT 'free';
     ALTER TABLE shop_settings ADD COLUMN IF NOT EXISTS enforce_limit BOOLEAN NOT NULL DEFAULT TRUE;
     ALTER TABLE shop_settings ADD COLUMN IF NOT EXISTS status TEXT NOT NULL DEFAULT 'active';
     ALTER TABLE shop_settings ADD COLUMN IF NOT EXISTS billing_status TEXT NOT NULL DEFAULT 'free';
     ALTER TABLE shop_settings ADD COLUMN IF NOT EXISTS next_billing_date DATE;
     ALTER TABLE shop_settings ADD COLUMN IF NOT EXISTS created_at TIMESTAMPTZ NOT NULL DEFAULT NOW();
+    ALTER TABLE shop_settings ADD COLUMN IF NOT EXISTS token_version INT NOT NULL DEFAULT 1;
+
+    CREATE TABLE IF NOT EXISTS login_attempts (
+      id SERIAL PRIMARY KEY,
+      attempt_key TEXT NOT NULL,
+      ip_address TEXT NOT NULL DEFAULT '',
+      username TEXT NOT NULL DEFAULT '',
+      success BOOLEAN NOT NULL DEFAULT FALSE,
+      attempted_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
+    );
+    CREATE INDEX IF NOT EXISTS idx_login_attempts_key_time ON login_attempts(attempt_key, attempted_at DESC);
+
+    CREATE TABLE IF NOT EXISTS audit_logs (
+      id SERIAL PRIMARY KEY,
+      actor_role TEXT NOT NULL,
+      actor_name TEXT NOT NULL,
+      shop_id INT REFERENCES shop_settings(id) ON DELETE SET NULL,
+      action TEXT NOT NULL,
+      detail TEXT NOT NULL DEFAULT '',
+      ip_address TEXT NOT NULL DEFAULT '',
+      created_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
+    );
+
+    CREATE TABLE IF NOT EXISTS platform_settings (
+      id INT PRIMARY KEY DEFAULT 1,
+      bkash_number TEXT NOT NULL DEFAULT '01700-000000',
+      bkash_type TEXT NOT NULL DEFAULT 'পার্সোনাল (Send Money)',
+      nagad_number TEXT NOT NULL DEFAULT '01800-000000',
+      nagad_type TEXT NOT NULL DEFAULT 'পার্সোনাল (Send Money)',
+      rocket_number TEXT NOT NULL DEFAULT '',
+      support_phone TEXT NOT NULL DEFAULT '01700-000000',
+      payment_instruction TEXT NOT NULL DEFAULT 'বিকাশ বা নগদে নির্ধারিত মাসিক ফি পাঠিয়ে নিচে আপনার প্রেরক নম্বর ও ট্রানজেকশন আইডি (TrxID) জমা দিন। অ্যাডমিন যাচাই করে প্যাকেজ চালু করে দেবেন।',
+      updated_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
+    );
+
+    INSERT INTO platform_settings (id) VALUES (1) ON CONFLICT (id) DO NOTHING;
+
+    CREATE TABLE IF NOT EXISTS payment_requests (
+      id SERIAL PRIMARY KEY,
+      shop_id INT NOT NULL REFERENCES shop_settings(id) ON DELETE CASCADE,
+      plan_code TEXT NOT NULL,
+      amount NUMERIC(12,2) NOT NULL,
+      billing_month TEXT NOT NULL,
+      method TEXT NOT NULL DEFAULT 'বিকাশ',
+      sender_phone TEXT NOT NULL,
+      trx_id TEXT NOT NULL,
+      note TEXT NOT NULL DEFAULT '',
+      status TEXT NOT NULL DEFAULT 'pending' CHECK (status IN ('pending', 'approved', 'rejected')),
+      admin_note TEXT NOT NULL DEFAULT '',
+      created_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+      reviewed_at TIMESTAMPTZ
+    );
+    CREATE INDEX IF NOT EXISTS idx_payment_requests_shop ON payment_requests(shop_id, created_at DESC);
   `);
 
   // Seed default Super Admin if none exists

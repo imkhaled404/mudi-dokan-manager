@@ -193,7 +193,10 @@ export function buildDueReminderMessage(params: {
 
 export function downloadCsv(filename: string, headers: string[], rows: (string | number)[][]): void {
   const escapeCell = (val: string | number) => {
-    const s = String(val ?? '');
+    let s = String(val ?? '');
+    if (/^[=+\-@\t\r]/.test(s)) {
+      s = `'${s}`;
+    }
     if (s.includes(',') || s.includes('"') || s.includes('\n')) {
       return `"${s.replace(/"/g, '""')}"`;
     }

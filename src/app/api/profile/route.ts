@@ -1,12 +1,30 @@
 import { NextResponse } from 'next/server';
-import { getActiveShopSession, hashPassword, verifyPassword } from '@/lib/auth';
+import {
+  getActiveShopSession,
+  hashPassword,
+  SESSION_COOKIE,
+  signSession,
+  verifyPassword,
+} from '@/lib/auth';
 import { query } from '@/lib/db';
+import {
+  getClientIp,
+  isValidAvatarDataUrl,
+  logAudit,
+  verifySameOrigin,
+} from '@/lib/security';
 
 export async function PATCH(req: Request) {
+  if (!verifySameOrigin(req)) {
+    return NextResponse.json({ error: 'অবৈধ অনুরোধের উৎস।' }, { status: 403 });
+  }
+
   const active = await getActiveShopSession();
   if (!active) {
     return NextResponse.json({ error: 'অনুমোদিত নয়।' }, { status: 401 });
   }
+
+  const ip = getClientIp(req);
 
   try {
     const body = await req.json();
@@ -14,16 +32,17 @@ export async function PATCH(req: Request) {
     if (body.action === 'change_password') {
       const currentPassword = String(body.currentPassword || '');
       const newPassword = String(body.newPassword || '');
-      if (newPassword.length < 4) {
+      if (newPassword.length < 6 || newPassword.length > 128) {
         return NextResponse.json(
-          { error: 'নতুন পাসওয়ার্ড কমপক্ষে ৪ অক্ষরের হতে হবে।' },
+          { error: 'নতুন পাসওয়ার্ড কমপক্ষে ৬ অক্ষরের হতে হবে।' },
           { status: 400 }
         );
       }
 
-      const res = await query('SELECT id, password_hash FROM shop_settings WHERE id = $1', [
-        active.shopId,
-      ]);
+      const res = await query(
+        'SELECT id, username, password_hash, token_version FROM shop_settings WHERE id = $1',
+        [active.shopId]
+      );
       if (res.rows.length === 0) {
         return NextResponse.json({ error: 'অ্যাকাউন্ট পাওয়া যায়নি।' }, { status: 404 });
       }
@@ -35,17 +54,46 @@ export async function PATCH(req: Request) {
       }
 
       const newHash = await hashPassword(newPassword);
-      await query('UPDATE shop_settings SET password_hash = $1, updated_at = NOW() WHERE id = $2', [
-        newHash,
-        active.shopId,
-      ]);
-      return NextResponse.json({ ok: true });
+      const upd = await query(
+        `UPDATE shop_settings
+         SET password_hash = $1, token_version = token_version + 1, updated_at = NOW()
+         WHERE id = $2 RETURNING token_version`,
+        [newHash, active.shopId]
+      );
+
+      await logAudit({
+        actorRole: active.isImpersonating ? 'super_admin' : 'shop',
+        actorName: active.session.username,
+        shopId: active.shopId,
+        action: 'PASSWORD_CHANGED',
+        detail: 'দোকানের পাসওয়ার্ড পরিবর্তন ও পুরোনো সেশন বাতিল',
+        ip,
+      });
+
+      const response = NextResponse.json({ ok: true });
+      if (!active.isImpersonating) {
+        const freshToken = signSession({
+          role: 'shop',
+          userId: active.shopId,
+          shopId: active.shopId,
+          username: res.rows[0].username,
+          tokenVersion: Number(upd.rows[0].token_version),
+        });
+        response.cookies.set(SESSION_COOKIE, freshToken, {
+          httpOnly: true,
+          sameSite: 'lax',
+          secure: process.env.NODE_ENV === 'production',
+          path: '/',
+          maxAge: 60 * 60 * 24 * 7,
+        });
+      }
+      return response;
     }
 
-    const ownerName = String(body.ownerName || '').trim();
-    const shopName = String(body.shopName || '').trim();
-    const shopPhone = String(body.shopPhone || '').trim();
-    const shopAddress = String(body.shopAddress || '').trim();
+    const ownerName = String(body.ownerName || '').trim().slice(0, 100);
+    const shopName = String(body.shopName || '').trim().slice(0, 100);
+    const shopPhone = String(body.shopPhone || '').trim().slice(0, 32);
+    const shopAddress = String(body.shopAddress || '').trim().slice(0, 200);
     const avatarUrl = typeof body.avatarUrl === 'string' ? body.avatarUrl : undefined;
 
     if (!ownerName || !shopName) {
@@ -55,9 +103,9 @@ export async function PATCH(req: Request) {
       );
     }
 
-    if (avatarUrl !== undefined && avatarUrl.length > 600_000) {
+    if (avatarUrl !== undefined && !isValidAvatarDataUrl(avatarUrl)) {
       return NextResponse.json(
-        { error: 'ছবির আকার অনেক বড়। ছোট ছবি নির্বাচন করুন।' },
+        { error: 'শুধুমাত্র PNG, JPG বা WebP ছবি (সর্বোচ্চ ৪০০ কেবি) অনুমোদিত।' },
         { status: 400 }
       );
     }

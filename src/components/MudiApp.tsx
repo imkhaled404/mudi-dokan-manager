@@ -331,6 +331,37 @@ export default function MudiApp({ onLoggedOut, onExitImpersonation }: MudiAppPro
           </div>
         )}
 
+        {/* Due Subscription Bill Reminder Bar for Shop Owners */}
+        {data.profile.billingStatus === 'due' && data.profile.effectiveMonthlyFee > 0 && (
+          <div
+            className="no-print"
+            style={{
+              background: 'var(--amber-soft)',
+              borderBottom: '1px solid var(--border)',
+              color: 'var(--text)',
+              padding: '9px 16px',
+              display: 'flex',
+              alignItems: 'center',
+              justifyContent: 'space-between',
+              gap: 10,
+              flexWrap: 'wrap',
+              fontSize: 13,
+            }}
+          >
+            <span>
+              আপনার <strong>{data.profile.effectivePlanName}</strong> প্যাকেজের মাসিক বিল{' '}
+              <strong>{formatTaka(data.profile.effectiveMonthlyFee)}</strong> বকেয়া আছে।
+            </span>
+            <button
+              type="button"
+              className="btn btn-primary btn-xs"
+              onClick={() => setProfileModal('plan')}
+            >
+              বিল পরিশোধ করুন
+            </button>
+          </div>
+        )}
+
         <header className="top-header">
           <div className="header-left">
             <button
@@ -731,6 +762,8 @@ export default function MudiApp({ onLoggedOut, onExitImpersonation }: MudiAppPro
         <ProfileModal
           profile={data.profile}
           payments={data.subscriptionPayments}
+          platformSettings={data.platformSettings}
+          paymentRequests={data.paymentRequests}
           initialTab={profileModal}
           onClose={() => setProfileModal(null)}
           onUpdated={async (msg) => {

@@ -284,10 +284,10 @@ export default function SuppliersView({
         </button>
       </div>
 
-      {/* Suppliers Table */}
+      {/* Suppliers Table (auto-cards on mobile) */}
       <div className="card" style={{ overflow: 'hidden' }}>
         <div className="table-wrap">
-          <table className="data-table">
+          <table className="data-table mobile-cards">
             <thead>
               <tr>
                 <th>সরবরাহকারী</th>
@@ -304,28 +304,28 @@ export default function SuppliersView({
                 const overdue = s.currentBalance > 0 ? daysOverdue(s.dueDate) : 0;
                 return (
                   <tr key={s.id}>
-                    <td>
+                    <td data-primary="true">
                       <div style={{ display: 'flex', alignItems: 'center', gap: 10 }}>
                         <span className="entity-avatar" style={{ width: 34, height: 34, fontSize: 12.5 }}>
                           {getInitialsBn(s.name)}
                         </span>
-                        <strong style={{ fontSize: 14.5 }}>{s.name}</strong>
+                        <strong style={{ fontSize: 15 }}>{s.name}</strong>
                       </div>
                     </td>
-                    <td>
+                    <td data-label="ক্যাটাগরি">
                       <span className="pill pill-neutral">{s.category}</span>
                     </td>
-                    <td style={{ color: 'var(--text-secondary)', whiteSpace: 'nowrap' }}>
+                    <td data-label="ফোন" style={{ color: 'var(--text-secondary)', whiteSpace: 'nowrap' }}>
                       {s.phone || '—'}
                     </td>
-                    <td style={{ color: 'var(--text-muted)', fontSize: 13 }}>
+                    <td data-label="সর্বশেষ পরিশোধ" style={{ color: 'var(--text-muted)', fontSize: 13 }}>
                       {s.lastPaymentDate
                         ? `${formatTaka(s.lastPaymentAmount || 0)}, ${formatBnDateShort(s.lastPaymentDate)}`
                         : 'এখনও পরিশোধ নেই'}
                     </td>
-                    <td>
+                    <td data-label="পরিশোধের তারিখ">
                       {s.currentBalance > 0 && s.dueDate ? (
-                        <div style={{ display: 'flex', flexDirection: 'column', gap: 3, alignItems: 'flex-start' }}>
+                        <div style={{ display: 'flex', gap: 6, alignItems: 'center', flexWrap: 'wrap', justifyContent: 'flex-end' }}>
                           <span style={{ fontSize: 13 }}>{formatBnDateShort(s.dueDate)}</span>
                           {overdue > 0 && (
                             <span className="pill pill-red">{toBnDigits(overdue)} দিন দেরি</span>
@@ -335,7 +335,7 @@ export default function SuppliersView({
                         <span style={{ color: 'var(--text-muted)' }}>—</span>
                       )}
                     </td>
-                    <td>
+                    <td data-label="বাকি">
                       {s.currentBalance > 0 ? (
                         <strong style={{ color: 'var(--red)', fontSize: 14.5 }}>
                           {formatTaka(s.currentBalance)}
@@ -344,8 +344,8 @@ export default function SuppliersView({
                         <span className="pill pill-green">পরিশোধিত</span>
                       )}
                     </td>
-                    <td className="text-right">
-                      <div style={{ display: 'inline-flex', alignItems: 'center', gap: 6 }}>
+                    <td className="text-right" data-actions="true">
+                      <div style={{ display: 'inline-flex', alignItems: 'center', gap: 6, flexWrap: 'wrap', justifyContent: 'flex-end' }}>
                         <button
                           className="btn btn-secondary btn-xs"
                           disabled={s.currentBalance <= 0}

@@ -55,6 +55,8 @@ export async function PATCH(
         ? body.nextBillingDate || null
         : cur.next_billing_date;
 
+    const shouldRevoke = status === 'suspended' || Boolean(body.newPassword);
+
     await query(
       `UPDATE shop_settings
        SET shop_name = $1,
@@ -66,8 +68,9 @@ export async function PATCH(
            status = $7,
            billing_status = $8,
            next_billing_date = $9,
+           token_version = CASE WHEN $10 THEN token_version + 1 ELSE token_version END,
            updated_at = NOW()
-       WHERE id = $10`,
+       WHERE id = $11`,
       [
         shopName,
         ownerName,
@@ -78,13 +81,17 @@ export async function PATCH(
         status,
         billingStatus,
         nextBillingDate,
+        shouldRevoke,
         shopId,
       ]
     );
 
-    if (body.newPassword && String(body.newPassword).length >= 4) {
+    if (body.newPassword && String(body.newPassword).length >= 6) {
       const hash = await hashPassword(String(body.newPassword));
-      await query('UPDATE shop_settings SET password_hash = $1 WHERE id = $2', [hash, shopId]);
+      await query(
+        'UPDATE shop_settings SET password_hash = $1, token_version = token_version + 1 WHERE id = $2',
+        [hash, shopId]
+      );
     }
 
     return NextResponse.json({ ok: true });

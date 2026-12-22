@@ -155,6 +155,45 @@ export interface SubscriptionPayment {
   paidAt: string;
 }
 
+export interface PlatformPaymentSettings {
+  bkashNumber: string;
+  bkashType: string;
+  nagadNumber: string;
+  nagadType: string;
+  rocketNumber: string;
+  supportPhone: string;
+  paymentInstruction: string;
+}
+
+export interface PaymentRequest {
+  id: number;
+  shopId: number;
+  shopName?: string;
+  ownerName?: string;
+  planCode: PlanCode;
+  amount: number;
+  billingMonth: string;
+  method: string;
+  senderPhone: string;
+  trxId: string;
+  note: string;
+  status: 'pending' | 'approved' | 'rejected';
+  adminNote: string;
+  createdAt: string;
+  reviewedAt: string | null;
+}
+
+export interface AuditLogEntry {
+  id: number;
+  actorRole: string;
+  actorName: string;
+  shopId: number | null;
+  action: string;
+  detail: string;
+  ipAddress: string;
+  createdAt: string;
+}
+
 export interface BootstrapData {
   profile: ShopProfile;
   products: Product[];
@@ -166,6 +205,8 @@ export interface BootstrapData {
   expenses: Expense[];
   dueReminders: DueReminder[];
   subscriptionPayments: SubscriptionPayment[];
+  platformSettings: PlatformPaymentSettings;
+  paymentRequests: PaymentRequest[];
 }
 
 export interface AdminShopSummary {
@@ -196,6 +237,9 @@ export interface AdminOverviewData {
   admin: SuperAdminProfile;
   shops: AdminShopSummary[];
   payments: SubscriptionPayment[];
+  platformSettings: PlatformPaymentSettings;
+  paymentRequests: PaymentRequest[];
+  auditLogs: AuditLogEntry[];
   stats: {
     totalShops: number;
     activeShops: number;
@@ -204,5 +248,6 @@ export interface AdminOverviewData {
     estimatedMrr: number;
     collectedThisMonth: number;
     dueShopsCount: number;
+    pendingRequestsCount: number;
   };
 }

@@ -297,6 +297,43 @@ export async function GET() {
       paidAt: new Date(r.paid_at).toISOString(),
     }));
 
+    const [platformRes, payReqRes] = await Promise.all([
+      query(`SELECT * FROM platform_settings WHERE id = 1 LIMIT 1`),
+      query(
+        `SELECT * FROM payment_requests WHERE shop_id = $1 ORDER BY created_at DESC, id DESC LIMIT 30`,
+        [shopId]
+      ),
+    ]);
+
+    const pRow = platformRes.rows[0] || {};
+    const platformSettings = {
+      bkashNumber: pRow.bkash_number || '01700-000000',
+      bkashType: pRow.bkash_type || 'পার্সোনাল (Send Money)',
+      nagadNumber: pRow.nagad_number || '01800-000000',
+      nagadType: pRow.nagad_type || 'পার্সোনাল (Send Money)',
+      rocketNumber: pRow.rocket_number || '',
+      supportPhone: pRow.support_phone || '01700-000000',
+      paymentInstruction:
+        pRow.payment_instruction ||
+        'বিকাশ বা নগদে নির্ধারিত মাসিক ফি পাঠিয়ে নিচে আপনার প্রেরক নম্বর ও ট্রানজেকশন আইডি (TrxID) জমা দিন।',
+    };
+
+    const paymentRequests = payReqRes.rows.map((r) => ({
+      id: r.id,
+      shopId: r.shop_id,
+      planCode: r.plan_code,
+      amount: Number(r.amount),
+      billingMonth: r.billing_month,
+      method: r.method,
+      senderPhone: r.sender_phone,
+      trxId: r.trx_id,
+      note: r.note || '',
+      status: r.status,
+      adminNote: r.admin_note || '',
+      createdAt: new Date(r.created_at).toISOString(),
+      reviewedAt: r.reviewed_at ? new Date(r.reviewed_at).toISOString() : null,
+    }));
+
     const data: BootstrapData = {
       profile,
       products,
@@ -308,6 +345,8 @@ export async function GET() {
       expenses,
       dueReminders,
       subscriptionPayments,
+      platformSettings,
+      paymentRequests,
     };
 
     return NextResponse.json(data);

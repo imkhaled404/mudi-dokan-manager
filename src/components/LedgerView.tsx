@@ -267,8 +267,7 @@ export default function LedgerView({
           </div>
 
           <select
-            className="select"
-            style={{ width: 250 }}
+            className="select mobile-full-select"
             value={selectedId}
             onChange={(e) => setSelectedId(e.target.value)}
           >
@@ -323,7 +322,7 @@ export default function LedgerView({
       {/* Statement Heading */}
       <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', flexWrap: 'wrap', gap: 8 }}>
         <div>
-          <h2 style={{ fontSize: 22, fontWeight: 700 }}>
+          <h2 style={{ fontSize: 20, fontWeight: 700 }}>
             {selectedDetail
               ? `${selectedDetail.row.name} – ${monthTitle}`
               : `${mode === 'supplier' ? 'সব সরবরাহকারী' : 'সব ক্রেতা'} – ${monthTitle}`}
@@ -342,10 +341,10 @@ export default function LedgerView({
         <div className="card" style={{ overflow: 'hidden' }}>
           <div
             style={{
-              padding: '16px 20px',
+              padding: '14px 16px',
               borderBottom: '1px solid var(--border)',
               display: 'grid',
-              gridTemplateColumns: 'repeat(auto-fit, minmax(140px, 1fr))',
+              gridTemplateColumns: 'repeat(2, minmax(0, 1fr))',
               gap: 12,
               background: 'var(--surface-subtle)',
             }}
@@ -375,7 +374,7 @@ export default function LedgerView({
           </div>
 
           <div className="table-wrap">
-            <table className="data-table">
+            <table className="data-table mobile-cards">
               <thead>
                 <tr>
                   <th>তারিখ</th>
@@ -395,15 +394,19 @@ export default function LedgerView({
                 ) : (
                   selectedDetail.entries.map((e, idx) => (
                     <tr key={idx}>
-                      <td>{formatBnDateMedium(e.date)}</td>
-                      <td>{e.label}</td>
-                      <td className="text-right">
+                      <td data-label="তারিখ">{formatBnDateMedium(e.date)}</td>
+                      <td data-primary="true" style={{ fontWeight: 600 }}>{e.label}</td>
+                      <td data-label="নতুন বাকি" className="text-right">
                         {e.debit > 0 ? formatTaka(e.debit) : '—'}
                       </td>
-                      <td className="text-right" style={{ color: 'var(--green)', fontWeight: 600 }}>
+                      <td
+                        data-label={mode === 'supplier' ? 'পরিশোধ' : 'আদায়'}
+                        className="text-right"
+                        style={{ color: 'var(--green)', fontWeight: 600 }}
+                      >
                         {e.credit > 0 ? formatTaka(e.credit) : '—'}
                       </td>
-                      <td className="text-right" style={{ fontWeight: 700 }}>
+                      <td data-label="জের" className="text-right" style={{ fontWeight: 700 }}>
                         {formatTaka(e.balance)}
                       </td>
                     </tr>
@@ -424,7 +427,7 @@ export default function LedgerView({
             </p>
           </div>
           <div className="table-wrap">
-            <table className="data-table">
+            <table className="data-table mobile-cards">
               <thead>
                 <tr>
                   <th>নাম</th>
@@ -441,13 +444,18 @@ export default function LedgerView({
                     style={{ cursor: 'pointer' }}
                     onClick={() => setSelectedId(String(r.id))}
                   >
-                    <td style={{ fontWeight: 600 }}>{r.name}</td>
-                    <td className="text-right">{formatTaka(r.opening)}</td>
-                    <td className="text-right">{formatTaka(r.newDue)}</td>
-                    <td className="text-right" style={{ color: 'var(--green)', fontWeight: 600 }}>
+                    <td data-primary="true" style={{ fontWeight: 700, fontSize: 15 }}>{r.name}</td>
+                    <td data-label="আগের জের" className="text-right">{formatTaka(r.opening)}</td>
+                    <td data-label="নতুন বাকি" className="text-right">{formatTaka(r.newDue)}</td>
+                    <td
+                      data-label={mode === 'supplier' ? 'পরিশোধ' : 'আদায়'}
+                      className="text-right"
+                      style={{ color: 'var(--green)', fontWeight: 600 }}
+                    >
                       {formatTaka(r.paid)}
                     </td>
                     <td
+                      data-label="শেষ জের"
                       className="text-right"
                       style={{
                         fontWeight: 700,

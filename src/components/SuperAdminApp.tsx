@@ -4,6 +4,7 @@ import React, { useCallback, useEffect, useMemo, useState } from 'react';
 import {
   Banknote,
   Building2,
+  Check,
   CheckCircle2,
   Copy,
   CreditCard,
@@ -20,6 +21,8 @@ import {
   PlayCircle,
   Plus,
   Search,
+  Settings,
+  ShieldAlert,
   ShieldCheck,
   Store,
   Sun,
@@ -27,8 +30,9 @@ import {
   TrendingUp,
   Users,
   X,
+  XCircle,
 } from 'lucide-react';
-import type { AdminOverviewData, AdminShopSummary } from '@/lib/types';
+import type { AdminOverviewData, AdminShopSummary, PaymentRequest } from '@/lib/types';
 import { SAAS_PLANS, type PlanCode, getPlanByCode } from '@/lib/plans';
 import {
   downloadCsv,
@@ -45,7 +49,7 @@ interface SuperAdminAppProps {
   onEnterShop: () => void;
 }
 
-type AdminTab = 'shops' | 'plans' | 'payments';
+type AdminTab = 'shops' | 'requests' | 'plans' | 'payments' | 'security';
 
 export default function SuperAdminApp({
   onLoggedOut,
@@ -97,7 +101,7 @@ export default function SuperAdminApp({
   const [eNextBilling, setENextBilling] = useState('');
   const [eNewPassword, setENewPassword] = useState('');
 
-  // Payment form state
+  // Manual Payment form state
   const [pAmount, setPAmount] = useState('');
   const [pPlanCode, setPPlanCode] = useState<PlanCode>('starter');
   const [pMonth, setPMonth] = useState(() => new Date().toISOString().slice(0, 7));
@@ -108,6 +112,15 @@ export default function SuperAdminApp({
     return toISODateLocal(d);
   });
   const [pNote, setPNote] = useState('');
+
+  // Platform Payment Numbers settings form
+  const [bkashNum, setBkashNum] = useState('');
+  const [bkashType, setBkashType] = useState('');
+  const [nagadNum, setNagadNum] = useState('');
+  const [nagadType, setNagadType] = useState('');
+  const [rocketNum, setRocketNum] = useState('');
+  const [supportPhone, setSupportPhone] = useState('');
+  const [payInstr, setPayInstr] = useState('');
 
   // Admin password form
   const [curPass, setCurPass] = useState('');
@@ -133,6 +146,13 @@ export default function SuperAdminApp({
     if (res.ok) {
       const json: AdminOverviewData = await res.json();
       setData(json);
+      setBkashNum(json.platformSettings.bkashNumber);
+      setBkashType(json.platformSettings.bkashType);
+      setNagadNum(json.platformSettings.nagadNumber);
+      setNagadType(json.platformSettings.nagadType);
+      setRocketNum(json.platformSettings.rocketNumber);
+      setSupportPhone(json.platformSettings.supportPhone);
+      setPayInstr(json.platformSettings.paymentInstruction);
     }
     setLoading(false);
   }, [onLoggedOut]);
@@ -340,6 +360,59 @@ export default function SuperAdminApp({
     }
   }
 
+  async function handleReviewRequest(reqItem: PaymentRequest, decision: 'approved' | 'rejected') {
+    let adminNote = '';
+    if (decision === 'rejected') {
+      const reason = prompt('বাতিল করার কারণ লিখুন (যেমন: TrxID মেলেনি):');
+      if (reason === null) return;
+      adminNote = reason;
+    }
+    const res = await fetch(`/api/admin/payment-requests/${reqItem.id}`, {
+      method: 'PATCH',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ decision, adminNote }),
+    });
+    const json = await res.json();
+    if (!res.ok) {
+      addToast(json.error || 'আপডেট করা যায়নি।', true);
+    } else {
+      await loadData();
+      addToast(
+        decision === 'approved'
+          ? `${reqItem.shopName}-এর বিল অনুমোদিত ও প্যাকেজ সক্রিয় হয়েছে!`
+          : `${reqItem.shopName}-এর রিকোয়েস্ট বাতিল করা হয়েছে।`
+      );
+    }
+  }
+
+  async function handleSavePaymentSettings(e: React.FormEvent) {
+    e.preventDefault();
+    setSaving(true);
+    try {
+      const res = await fetch('/api/admin/payment-settings', {
+        method: 'PATCH',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          bkashNumber: bkashNum,
+          bkashType,
+          nagadNumber: nagadNum,
+          nagadType,
+          rocketNumber: rocketNum,
+          supportPhone,
+          paymentInstruction: payInstr,
+        }),
+      });
+      if (res.ok) {
+        await loadData();
+        addToast('বিকাশ/নগদ/রকেট পেমেন্ট নম্বর সংরক্ষিত হয়েছে!');
+      } else {
+        addToast('সেভ করা যায়নি।', true);
+      }
+    } finally {
+      setSaving(false);
+    }
+  }
+
   async function handleChangeAdminPassword(e: React.FormEvent) {
     e.preventDefault();
     setSaving(true);
@@ -369,7 +442,13 @@ export default function SuperAdminApp({
       addToast('দোকানের মোবাইল নম্বর দেওয়া নেই।', true);
       return;
     }
-    const msg = `আসসালামু আলাইকুম ${shop.ownerName},\nআপনার "${shop.shopName}"-এর মুদি দোকান ম্যানেজার (${shop.effectivePlanName} প্যাকেজ, ${toBnDigits(shop.customerCount)} জন ক্রেতা) মাসিক চার্জ ${formatTaka(shop.monthlyFee)} পরিশোধের জন্য অনুরোধ করা হলো।\nধন্যবাদ — মুদি SaaS অ্যাডমিন`;
+    const payLines = [
+      data?.platformSettings.bkashNumber ? `বিকাশ: ${data.platformSettings.bkashNumber}` : '',
+      data?.platformSettings.nagadNumber ? `নগদ: ${data.platformSettings.nagadNumber}` : '',
+    ]
+      .filter(Boolean)
+      .join(' | ');
+    const msg = `আসসালামু আলাইকুম ${shop.ownerName},\nআপনার "${shop.shopName}"-এর মুদি দোকান ম্যানেজার (${shop.effectivePlanName} প্যাকেজ) মাসিক চার্জ ${formatTaka(shop.monthlyFee)} পরিশোধের অনুরোধ করছি।\n${payLines}\nটাকা পাঠিয়ে অ্যাপের "প্যাকেজ ও বিল" থেকে TrxID জমা দিন। ধন্যবাদ।`;
     window.open(`https://wa.me/${phone}?text=${encodeURIComponent(msg)}`, '_blank', 'noopener,noreferrer');
   }
 
@@ -463,6 +542,22 @@ export default function SuperAdminApp({
           </button>
 
           <button
+            id="admin-nav-requests"
+            type="button"
+            className={`nav-item ${activeTab === 'requests' ? 'active' : ''}`}
+            onClick={() => {
+              setActiveTab('requests');
+              setMobileMenuOpen(false);
+            }}
+          >
+            <Banknote size={18} />
+            <span>পেমেন্ট রিকোয়েস্ট</span>
+            {data.stats.pendingRequestsCount > 0 && (
+              <span className="nav-badge">{toBnDigits(data.stats.pendingRequestsCount)}</span>
+            )}
+          </button>
+
+          <button
             id="admin-nav-plans"
             type="button"
             className={`nav-item ${activeTab === 'plans' ? 'active' : ''}`}
@@ -472,7 +567,7 @@ export default function SuperAdminApp({
             }}
           >
             <Layers size={18} />
-            <span>প্যাকেজ ও চার্জ</span>
+            <span>প্যাকেজ ও পেমেন্ট নম্বর</span>
           </button>
 
           <button
@@ -486,6 +581,19 @@ export default function SuperAdminApp({
           >
             <CreditCard size={18} />
             <span>বিল ও পেমেন্ট ইতিহাস</span>
+          </button>
+
+          <button
+            id="admin-nav-security"
+            type="button"
+            className={`nav-item ${activeTab === 'security' ? 'active' : ''}`}
+            onClick={() => {
+              setActiveTab('security');
+              setMobileMenuOpen(false);
+            }}
+          >
+            <ShieldAlert size={18} />
+            <span>সিকিউরিটি ও অডিট লগ</span>
           </button>
         </nav>
 
@@ -525,10 +633,14 @@ export default function SuperAdminApp({
             <div className="header-title">
               <h2>
                 {activeTab === 'shops'
-                  ? 'সুপার অ্যাডমিন · সকল দোকান'
-                  : activeTab === 'plans'
-                    ? 'SaaS প্যাকেজ ও মাসিক চার্জ'
-                    : 'সাবস্ক্রিপশন বিলিং ইতিহাস'}
+                  ? 'সুপার অ্যাডমিন · দোকান'
+                  : activeTab === 'requests'
+                    ? 'পেমেন্ট রিকোয়েস্ট'
+                    : activeTab === 'plans'
+                      ? 'প্যাকেজ ও পেমেন্ট নম্বর'
+                      : activeTab === 'payments'
+                        ? 'পেমেন্ট ইতিহাস'
+                        : 'সিকিউরিটি ও অডিট লগ'}
               </h2>
               <span>{formatBnHeaderDate()}</span>
             </div>
@@ -541,8 +653,8 @@ export default function SuperAdminApp({
               className="btn btn-primary btn-sm"
               onClick={() => setCreateOpen(true)}
             >
-              <Plus size={16} />
-              নতুন দোকান তৈরি
+              <Plus size={15} />
+              <span>নতুন দোকান</span>
             </button>
 
             <button
@@ -551,7 +663,7 @@ export default function SuperAdminApp({
               onClick={toggleTheme}
               title={theme === 'light' ? 'ডার্ক মোড' : 'লাইট মোড'}
             >
-              {theme === 'light' ? <Moon size={19} /> : <Sun size={19} />}
+              {theme === 'light' ? <Moon size={18} /> : <Sun size={18} />}
             </button>
 
             <button
@@ -576,14 +688,14 @@ export default function SuperAdminApp({
                 display: 'flex',
                 alignItems: 'center',
                 justifyContent: 'space-between',
-                gap: 14,
+                gap: 12,
                 flexWrap: 'wrap',
               }}
             >
               <div>
                 <div style={{ display: 'flex', alignItems: 'center', gap: 8, fontWeight: 700, color: 'var(--green)' }}>
                   <CheckCircle2 size={18} />
-                  নতুন দোকান "{createdCreds.shopName}" তৈরি হয়েছে!
+                  নতুন দোকান &quot;{createdCreds.shopName}&quot; তৈরি হয়েছে!
                 </div>
                 <div style={{ fontSize: 13.5, marginTop: 4 }}>
                   ইউজারনেম: <code>{createdCreds.username}</code> · পাসওয়ার্ড:{' '}
@@ -600,7 +712,7 @@ export default function SuperAdminApp({
                   }}
                 >
                   <Copy size={14} />
-                  লগইন তথ্য কপি
+                  কপি
                 </button>
                 {createdCreds.phone && (
                   <button
@@ -612,7 +724,7 @@ export default function SuperAdminApp({
                     }}
                   >
                     <MessageCircle size={14} />
-                    WhatsApp-এ পাঠান
+                    WhatsApp
                   </button>
                 )}
                 <button className="btn-icon" onClick={() => setCreatedCreds(null)}>
@@ -626,9 +738,9 @@ export default function SuperAdminApp({
           <section className="kpi-grid-4">
             <div className="kpi-card accent">
               <div className="kpi-top">
-                <span className="kpi-label">মোট দোকান (আনলিমিটেড)</span>
+                <span className="kpi-label">মোট দোকান</span>
                 <span className="kpi-icon">
-                  <Building2 size={17} />
+                  <Building2 size={16} />
                 </span>
               </div>
               <div className="kpi-value">{toBnDigits(data.stats.totalShops)}</div>
@@ -639,48 +751,47 @@ export default function SuperAdminApp({
 
             <div className="kpi-card">
               <div className="kpi-top">
-                <span className="kpi-label">মাসিক চার্জ আয় (MRR)</span>
+                <span className="kpi-label">মাসিক আয় (MRR)</span>
                 <span className="kpi-icon orange">
-                  <TrendingUp size={17} />
+                  <TrendingUp size={16} />
                 </span>
               </div>
               <div className="kpi-value">{formatTaka(data.stats.estimatedMrr)}</div>
               <div className="kpi-sub">সক্রিয় প্যাকেজ অনুযায়ী</div>
             </div>
 
-            <div className="kpi-card">
+            <div className="kpi-card clickable" onClick={() => setActiveTab('requests')}>
               <div className="kpi-top">
                 <span className="kpi-label">এই মাসে আদায়</span>
                 <span className="kpi-icon green">
-                  <Banknote size={17} />
+                  <Banknote size={16} />
                 </span>
               </div>
               <div className="kpi-value green">{formatTaka(data.stats.collectedThisMonth)}</div>
               <div className="kpi-sub">
-                {toBnDigits(data.stats.dueShopsCount)}টি দোকানের বিল বাকি
+                {toBnDigits(data.stats.pendingRequestsCount)}টি রিকোয়েস্ট অপেক্ষায়
               </div>
             </div>
 
             <div className="kpi-card">
               <div className="kpi-top">
-                <span className="kpi-label">মোট ক্রেতা (সকল দোকান)</span>
+                <span className="kpi-label">মোট ক্রেতা</span>
                 <span className="kpi-icon amber">
-                  <Users size={17} />
+                  <Users size={16} />
                 </span>
               </div>
               <div className="kpi-value">{toBnDigits(data.stats.totalCustomers)}</div>
-              <div className="kpi-sub">ক্রেতা সংখ্যা অনুযায়ী প্যাকেজ</div>
+              <div className="kpi-sub">সব দোকান মিলিয়ে</div>
             </div>
           </section>
 
           {/* TAB 1: SHOPS MANAGEMENT */}
           {activeTab === 'shops' && (
             <>
-              {/* Compact Package Filter Strip */}
               <div
                 style={{
                   display: 'grid',
-                  gridTemplateColumns: 'repeat(auto-fit, minmax(175px, 1fr))',
+                  gridTemplateColumns: 'repeat(auto-fit, minmax(150px, 1fr))',
                   gap: 10,
                 }}
               >
@@ -691,42 +802,31 @@ export default function SuperAdminApp({
                     className={`kpi-card clickable ${
                       planFilter === plan.code ? 'selected' : ''
                     }`}
-                    style={{ padding: '12px 14px', textAlign: 'left', gap: 4 }}
+                    style={{ padding: '11px 13px', textAlign: 'left', gap: 4 }}
                     onClick={() =>
                       setPlanFilter((cur) => (cur === plan.code ? 'all' : plan.code))
                     }
                   >
-                    <div
-                      style={{
-                        display: 'flex',
-                        justifyContent: 'space-between',
-                        alignItems: 'center',
-                      }}
-                    >
-                      <strong style={{ fontSize: 14 }}>{plan.nameBn}</strong>
+                    <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: 4 }}>
+                      <strong style={{ fontSize: 13.5 }}>{plan.nameBn}</strong>
                       <span className="pill pill-brand">
-                        {plan.monthlyFee === 0
-                          ? 'ফ্রি'
-                          : `${formatTaka(plan.monthlyFee)}/মাস`}
+                        {plan.monthlyFee === 0 ? 'ফ্রি' : `${formatTaka(plan.monthlyFee)}/মাস`}
                       </span>
                     </div>
-                    <div style={{ fontSize: 12, color: 'var(--text-muted)' }}>
-                      {plan.rangeLabelBn}
-                    </div>
-                    <div style={{ fontSize: 12.5, fontWeight: 600, marginTop: 2 }}>
+                    <div style={{ fontSize: 11.5, color: 'var(--text-muted)' }}>{plan.rangeLabelBn}</div>
+                    <div style={{ fontSize: 12, fontWeight: 600 }}>
                       {toBnDigits(planCounts[plan.code])}টি দোকান
                     </div>
                   </button>
                 ))}
               </div>
 
-              {/* Search & Filters */}
               <div className="filter-bar">
-                <div className="input-icon-wrap" style={{ flex: '1 1 240px' }}>
+                <div className="input-icon-wrap" style={{ flex: '1 1 200px' }}>
                   <Search size={16} className="input-icon-left" />
                   <input
                     className="input"
-                    placeholder="দোকানের নাম, মালিক, ইউজারনেম বা ফোন খুঁজুন"
+                    placeholder="দোকান, মালিক, ইউজারনেম বা ফোন খুঁজুন"
                     value={search}
                     onChange={(e) => setSearch(e.target.value)}
                   />
@@ -754,20 +854,12 @@ export default function SuperAdminApp({
                     স্থগিত
                   </button>
                 </div>
-                {planFilter !== 'all' && (
-                  <button
-                    className="btn btn-outline btn-sm"
-                    onClick={() => setPlanFilter('all')}
-                  >
-                    ফিল্টার সরান
-                  </button>
-                )}
               </div>
 
-              {/* Shops Table */}
+              {/* Shops Table (Responsive Mobile Cards!) */}
               <div className="card" style={{ overflow: 'hidden' }}>
                 <div className="table-wrap">
-                  <table className="data-table">
+                  <table className="data-table mobile-cards">
                     <thead>
                       <tr>
                         <th>দোকান ও মালিক</th>
@@ -785,18 +877,18 @@ export default function SuperAdminApp({
                           : 0;
                         return (
                           <tr key={shop.id}>
-                            <td>
-                              <div style={{ fontWeight: 700, fontSize: 15 }}>{shop.shopName}</div>
+                            <td data-primary="true">
+                              <div style={{ fontWeight: 700, fontSize: 15.5 }}>{shop.shopName}</div>
                               <div style={{ fontSize: 12.5, color: 'var(--text-muted)' }}>
                                 {shop.ownerName}
                                 {shop.shopAddress ? ` · ${shop.shopAddress}` : ''}
                               </div>
                             </td>
-                            <td>
+                            <td data-label="লগইন ও ফোন">
                               <div>
                                 <code
                                   style={{
-                                    background: 'var(--surface-subtle)',
+                                    background: 'var(--surface-hover)',
                                     padding: '2px 7px',
                                     borderRadius: 6,
                                     fontSize: 12.5,
@@ -805,62 +897,54 @@ export default function SuperAdminApp({
                                 >
                                   {shop.username}
                                 </code>
-                              </div>
-                              <div
-                                style={{
-                                  fontSize: 12.5,
-                                  color: 'var(--text-muted)',
-                                  whiteSpace: 'nowrap',
-                                  marginTop: 2,
-                                }}
-                              >
-                                {shop.shopPhone || 'ফোন নেই'}
+                                <div style={{ fontSize: 12, color: 'var(--text-muted)', marginTop: 2 }}>
+                                  {shop.shopPhone || 'ফোন নেই'}
+                                </div>
                               </div>
                             </td>
-                            <td>
-                              <div style={{ fontWeight: 700, fontSize: 14 }}>
-                                {toBnDigits(shop.customerCount)}
-                                {shop.maxCustomers
-                                  ? ` / ${toBnDigits(shop.maxCustomers)} জন`
-                                  : ' জন (আনলিমিটেড)'}
-                              </div>
-                              {shop.maxCustomers ? (
-                                <div
-                                  style={{
-                                    width: 110,
-                                    height: 6,
-                                    borderRadius: 99,
-                                    background: 'var(--surface-hover)',
-                                    marginTop: 5,
-                                    overflow: 'hidden',
-                                  }}
-                                >
+                            <td data-label="ক্রেতা ও সীমা">
+                              <div>
+                                <div style={{ fontWeight: 700, fontSize: 13.5 }}>
+                                  {toBnDigits(shop.customerCount)}
+                                  {shop.maxCustomers
+                                    ? ` / ${toBnDigits(shop.maxCustomers)} জন`
+                                    : ' জন (আনলিমিটেড)'}
+                                </div>
+                                {shop.maxCustomers && (
                                   <div
                                     style={{
-                                      width: `${pct}%`,
-                                      height: '100%',
-                                      background: pct >= 90 ? 'var(--red)' : 'var(--brand)',
+                                      width: 100,
+                                      height: 5,
+                                      borderRadius: 99,
+                                      background: 'var(--surface-hover)',
+                                      marginTop: 4,
+                                      marginLeft: 'auto',
+                                      overflow: 'hidden',
                                     }}
-                                  />
-                                </div>
-                              ) : (
-                                <div style={{ fontSize: 11.5, color: 'var(--text-muted)' }}>
-                                  {shop.enforceLimit ? 'সীমা চালু' : 'অটো-টিয়ার'}
-                                </div>
-                              )}
+                                  >
+                                    <div
+                                      style={{
+                                        width: `${pct}%`,
+                                        height: '100%',
+                                        background: pct >= 90 ? 'var(--red)' : 'var(--brand)',
+                                      }}
+                                    />
+                                  </div>
+                                )}
+                              </div>
                             </td>
-                            <td>
-                              <div style={{ display: 'flex', alignItems: 'center', gap: 6 }}>
+                            <td data-label="প্যাকেজ ও চার্জ">
+                              <div>
                                 <span className="pill pill-brand">{shop.effectivePlanName}</span>
-                              </div>
-                              <div style={{ fontWeight: 700, fontSize: 13.5, marginTop: 3 }}>
-                                {shop.monthlyFee === 0
-                                  ? 'ফ্রি (৳০/মাস)'
-                                  : `${formatTaka(shop.monthlyFee)} / মাস`}
+                                <div style={{ fontWeight: 700, fontSize: 13, marginTop: 3 }}>
+                                  {shop.monthlyFee === 0
+                                    ? 'ফ্রি (৳০/মাস)'
+                                    : `${formatTaka(shop.monthlyFee)}/মাস`}
+                                </div>
                               </div>
                             </td>
-                            <td>
-                              <div style={{ display: 'flex', flexDirection: 'column', gap: 4, alignItems: 'flex-start' }}>
+                            <td data-label="স্ট্যাটাস">
+                              <div style={{ display: 'flex', gap: 5, flexWrap: 'wrap', justifyContent: 'flex-end' }}>
                                 <span
                                   className={`pill ${
                                     shop.status === 'active' ? 'pill-green' : 'pill-red'
@@ -878,14 +962,14 @@ export default function SuperAdminApp({
                                   }`}
                                 >
                                   {shop.billingStatus === 'free'
-                                    ? 'ফ্রি প্ল্যান'
+                                    ? 'ফ্রি'
                                     : shop.billingStatus === 'paid'
-                                      ? 'বিল পরিশোধিত'
+                                      ? 'পরিশোধিত'
                                       : 'বিল বাকি'}
                                 </span>
                               </div>
                             </td>
-                            <td className="text-right">
+                            <td className="text-right" data-actions="true">
                               <div
                                 style={{
                                   display: 'inline-flex',
@@ -898,7 +982,6 @@ export default function SuperAdminApp({
                                 <button
                                   className="btn btn-primary btn-xs"
                                   onClick={() => handleImpersonate(shop.id)}
-                                  title="এই দোকানের ড্যাশবোর্ডে প্রবেশ করুন"
                                 >
                                   <ExternalLink size={13} />
                                   দোকানে ঢুকুন
@@ -913,7 +996,7 @@ export default function SuperAdminApp({
                                 {shop.monthlyFee > 0 && shop.shopPhone && (
                                   <button
                                     className="btn btn-whatsapp btn-xs"
-                                    title="WhatsApp-এ মাসিক বিল রিমাইন্ডার পাঠান"
+                                    title="WhatsApp-এ বিল রিমাইন্ডার"
                                     onClick={() => sendBillingWhatsapp(shop)}
                                   >
                                     <MessageCircle size={13} />
@@ -921,7 +1004,7 @@ export default function SuperAdminApp({
                                 )}
                                 <button
                                   className="btn-icon"
-                                  title="প্যাকেজ ও তথ্য সম্পাদনা"
+                                  title="সম্পাদনা"
                                   onClick={() => openEditModal(shop)}
                                 >
                                   <Pencil size={15} />
@@ -939,7 +1022,7 @@ export default function SuperAdminApp({
                                 </button>
                                 <button
                                   className="btn-icon danger"
-                                  title="দোকান মুছুন"
+                                  title="মুছুন"
                                   onClick={() => handleDeleteShop(shop)}
                                 >
                                   <Trash2 size={15} />
@@ -949,13 +1032,6 @@ export default function SuperAdminApp({
                           </tr>
                         );
                       })}
-                      {filteredShops.length === 0 && (
-                        <tr>
-                          <td colSpan={6} style={{ textAlign: 'center', padding: 30, color: 'var(--text-muted)' }}>
-                            কোনো দোকান পাওয়া যায়নি।
-                          </td>
-                        </tr>
-                      )}
                     </tbody>
                   </table>
                 </div>
@@ -963,50 +1039,232 @@ export default function SuperAdminApp({
             </>
           )}
 
-          {/* TAB 2: PACKAGE PLANS OVERVIEW */}
+          {/* TAB 2: PAYMENT REQUESTS APPROVAL */}
+          {activeTab === 'requests' && (
+            <div className="card" style={{ overflow: 'hidden' }}>
+              <div style={{ padding: '16px 20px', borderBottom: '1px solid var(--border)' }}>
+                <h3 style={{ fontSize: 16.5, fontWeight: 700 }}>
+                  দোকান মালিকদের জমা দেওয়া বিল পেমেন্ট রিকোয়েস্ট
+                </h3>
+                <p style={{ fontSize: 12.5, color: 'var(--text-muted)' }}>
+                  বিকাশ/নগদ/রকেট TrxID যাচাই করে ১ ক্লিকে অনুমোদন করলেই প্যাকেজ স্বয়ংক্রিয়ভাবে চালু হয়ে যাবে।
+                </p>
+              </div>
+              <div className="table-wrap">
+                <table className="data-table mobile-cards">
+                  <thead>
+                    <tr>
+                      <th>দোকান</th>
+                      <th>প্যাকেজ ও বিল</th>
+                      <th>মাধ্যম ও প্রেরক</th>
+                      <th>TrxID</th>
+                      <th>স্ট্যাটাস</th>
+                      <th className="text-right">সিদ্ধান্ত</th>
+                    </tr>
+                  </thead>
+                  <tbody>
+                    {data.paymentRequests.length === 0 ? (
+                      <tr>
+                        <td colSpan={6} style={{ textAlign: 'center', padding: 28, color: 'var(--text-muted)' }}>
+                          এখনও কোনো পেমেন্ট রিকোয়েস্ট জমা পড়েনি।
+                        </td>
+                      </tr>
+                    ) : (
+                      data.paymentRequests.map((r) => (
+                        <tr key={r.id}>
+                          <td data-primary="true">
+                            <strong>{r.shopName}</strong>
+                            <div style={{ fontSize: 12, color: 'var(--text-muted)' }}>
+                              {r.ownerName} · {formatBnDateMedium(r.createdAt)}
+                            </div>
+                          </td>
+                          <td data-label="প্যাকেজ ও বিল">
+                            <div>
+                              <span className="pill pill-brand">{getPlanByCode(r.planCode).nameBn}</span>
+                              <div style={{ fontWeight: 700, marginTop: 2 }}>
+                                {formatTaka(r.amount)} ({r.billingMonth})
+                              </div>
+                            </div>
+                          </td>
+                          <td data-label="মাধ্যম ও প্রেরক">
+                            <div>
+                              <strong>{r.method}</strong>
+                              <div style={{ fontSize: 12, color: 'var(--text-muted)' }}>{r.senderPhone}</div>
+                            </div>
+                          </td>
+                          <td data-label="TrxID">
+                            <code style={{ fontWeight: 700, fontSize: 13 }}>{r.trxId}</code>
+                          </td>
+                          <td data-label="স্ট্যাটাস">
+                            <span
+                              className={`pill ${
+                                r.status === 'approved'
+                                  ? 'pill-green'
+                                  : r.status === 'rejected'
+                                    ? 'pill-red'
+                                    : 'pill-amber'
+                              }`}
+                            >
+                              {r.status === 'approved'
+                                ? 'অনুমোদিত'
+                                : r.status === 'rejected'
+                                  ? 'বাতিল'
+                                  : 'অপেক্ষমাণ'}
+                            </span>
+                          </td>
+                          <td className="text-right" data-actions="true">
+                            {r.status === 'pending' ? (
+                              <div style={{ display: 'inline-flex', gap: 6, justifyContent: 'flex-end' }}>
+                                <button
+                                  className="btn btn-whatsapp btn-xs"
+                                  onClick={() => handleReviewRequest(r, 'approved')}
+                                >
+                                  <Check size={14} />
+                                  অনুমোদন
+                                </button>
+                                <button
+                                  className="btn btn-danger-soft btn-xs"
+                                  onClick={() => handleReviewRequest(r, 'rejected')}
+                                >
+                                  <XCircle size={14} />
+                                  বাতিল
+                                </button>
+                              </div>
+                            ) : (
+                              <span style={{ fontSize: 12, color: 'var(--text-muted)' }}>
+                                {r.adminNote || 'সম্পন্ন'}
+                              </span>
+                            )}
+                          </td>
+                        </tr>
+                      ))
+                    )}
+                  </tbody>
+                </table>
+              </div>
+            </div>
+          )}
+
+          {/* TAB 3: PLANS & PAYMENT RECEIVING NUMBERS */}
           {activeTab === 'plans' && (
             <div style={{ display: 'flex', flexDirection: 'column', gap: 16 }}>
-              <div className="card card-pad">
-                <h3 style={{ fontSize: 18, fontWeight: 700, marginBottom: 6 }}>
-                  মুদি SaaS প্যাকেজ কাঠামো (ক্রেতা সংখ্যা অনুযায়ী মাসিক চার্জ)
-                </h3>
-                <p style={{ fontSize: 13.5, color: 'var(--text-secondary)', marginBottom: 18 }}>
-                  প্রতিটি দোকানের ক্রেতা সংখ্যা অনুযায়ী স্বয়ংক্রিয়ভাবে অথবা অ্যাডমিন নির্ধারিত প্যাকেজ সীমা অনুযায়ী মাসিক বিল প্রযোজ্য হয়।
+              <form className="card card-pad" onSubmit={handleSavePaymentSettings}>
+                <div style={{ display: 'flex', alignItems: 'center', gap: 8, marginBottom: 6 }}>
+                  <Settings size={18} style={{ color: 'var(--brand)' }} />
+                  <h3 style={{ fontSize: 17, fontWeight: 700 }}>
+                    বিল গ্রহণের বিকাশ / নগদ / রকেট নম্বর সেটিংস
+                  </h3>
+                </div>
+                <p style={{ fontSize: 13, color: 'var(--text-secondary)', marginBottom: 14 }}>
+                  এখানে আপনার যে নম্বরগুলো সেভ করবেন, প্রতিটি দোকান মালিক তাদের &quot;প্যাকেজ ও বিল&quot; পেজে এই নম্বরগুলো দেখতে পাবে এবং টাকা পাঠিয়ে TrxID জমা দিতে পারবে।
                 </p>
 
+                <div style={{ display: 'flex', flexDirection: 'column', gap: 12 }}>
+                  <div className="form-grid-2">
+                    <div className="field">
+                      <label>বিকাশ নম্বর</label>
+                      <input
+                        className="input"
+                        value={bkashNum}
+                        onChange={(e) => setBkashNum(e.target.value)}
+                        placeholder="017XX-XXXXXX"
+                      />
+                    </div>
+                    <div className="field">
+                      <label>বিকাশ ধরন</label>
+                      <input
+                        className="input"
+                        value={bkashType}
+                        onChange={(e) => setBkashType(e.target.value)}
+                        placeholder="পার্সোনাল (Send Money) / মার্চেন্ট"
+                      />
+                    </div>
+                  </div>
+
+                  <div className="form-grid-2">
+                    <div className="field">
+                      <label>নগদ নম্বর</label>
+                      <input
+                        className="input"
+                        value={nagadNum}
+                        onChange={(e) => setNagadNum(e.target.value)}
+                        placeholder="018XX-XXXXXX"
+                      />
+                    </div>
+                    <div className="field">
+                      <label>নগদ ধরন</label>
+                      <input
+                        className="input"
+                        value={nagadType}
+                        onChange={(e) => setNagadType(e.target.value)}
+                        placeholder="পার্সোনাল (Send Money) / মার্চেন্ট"
+                      />
+                    </div>
+                  </div>
+
+                  <div className="form-grid-2">
+                    <div className="field">
+                      <label>রকেট নম্বর (ঐচ্ছিক)</label>
+                      <input
+                        className="input"
+                        value={rocketNum}
+                        onChange={(e) => setRocketNum(e.target.value)}
+                        placeholder="019XX-XXXXXX"
+                      />
+                    </div>
+                    <div className="field">
+                      <label>সাপোর্ট / যোগাযোগ নম্বর</label>
+                      <input
+                        className="input"
+                        value={supportPhone}
+                        onChange={(e) => setSupportPhone(e.target.value)}
+                      />
+                    </div>
+                  </div>
+
+                  <div className="field">
+                    <label>দোকান মালিকদের জন্য পেমেন্ট নির্দেশনা</label>
+                    <textarea
+                      className="textarea"
+                      rows={3}
+                      value={payInstr}
+                      onChange={(e) => setPayInstr(e.target.value)}
+                    />
+                  </div>
+
+                  <div>
+                    <button type="submit" className="btn btn-primary" disabled={saving}>
+                      {saving ? 'সংরক্ষণ হচ্ছে...' : 'পেমেন্ট নম্বর সংরক্ষণ করুন'}
+                    </button>
+                  </div>
+                </div>
+              </form>
+
+              <div className="card card-pad">
+                <h3 style={{ fontSize: 17, fontWeight: 700, marginBottom: 12 }}>
+                  ৫-স্তরের প্যাকেজ তালিকা (ক্রেতা সংখ্যা অনুযায়ী)
+                </h3>
                 <div
                   style={{
                     display: 'grid',
-                    gridTemplateColumns: 'repeat(auto-fit, minmax(220px, 1fr))',
-                    gap: 14,
+                    gridTemplateColumns: 'repeat(auto-fit, minmax(190px, 1fr))',
+                    gap: 12,
                   }}
                 >
                   {SAAS_PLANS.map((plan) => (
                     <div
                       key={plan.code}
                       className={`kpi-card ${plan.code === 'unlimited' ? 'accent' : ''}`}
-                      style={{ gap: 10 }}
                     >
                       <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
-                        <strong style={{ fontSize: 17 }}>{plan.nameBn}</strong>
-                        <span
-                          className={`pill ${
-                            plan.code === 'unlimited' ? 'pill-neutral' : 'pill-brand'
-                          }`}
-                        >
-                          {toBnDigits(planCounts[plan.code])}টি দোকান
-                        </span>
+                        <strong>{plan.nameBn}</strong>
+                        <span className="pill pill-neutral">{toBnDigits(planCounts[plan.code])} দোকান</span>
                       </div>
-                      <div style={{ fontSize: 28, fontWeight: 700 }}>
+                      <div style={{ fontSize: 24, fontWeight: 700 }}>
                         {plan.monthlyFee === 0 ? 'ফ্রি' : formatTaka(plan.monthlyFee)}
-                        <span style={{ fontSize: 13, fontWeight: 500, opacity: 0.85 }}> / মাস</span>
+                        <span style={{ fontSize: 12, opacity: 0.8 }}> / মাস</span>
                       </div>
-                      <div style={{ fontSize: 14, fontWeight: 600 }}>{plan.rangeLabelBn}</div>
-                      <div style={{ fontSize: 12.5, opacity: 0.8 }}>
-                        {plan.maxCustomers
-                          ? `সর্বোচ্চ ${toBnDigits(plan.maxCustomers)} জন ক্রেতা পর্যন্ত`
-                          : '৫০০ বা তার বেশি আনলিমিটেড ক্রেতা'}
-                      </div>
+                      <div style={{ fontSize: 13 }}>{plan.rangeLabelBn}</div>
                     </div>
                   ))}
                 </div>
@@ -1014,7 +1272,7 @@ export default function SuperAdminApp({
             </div>
           )}
 
-          {/* TAB 3: BILLING & PAYMENTS HISTORY */}
+          {/* TAB 4: BILLING & PAYMENTS HISTORY */}
           {activeTab === 'payments' && (
             <div className="card" style={{ overflow: 'hidden' }}>
               <div
@@ -1024,12 +1282,13 @@ export default function SuperAdminApp({
                   display: 'flex',
                   justifyContent: 'space-between',
                   alignItems: 'center',
+                  gap: 10,
                 }}
               >
                 <div>
-                  <h3 style={{ fontSize: 16.5, fontWeight: 700 }}>সাবস্ক্রিপশন পেমেন্ট ইতিহাস</h3>
+                  <h3 style={{ fontSize: 16.5, fontWeight: 700 }}>আদায়কৃত বিলের ইতিহাস</h3>
                   <p style={{ fontSize: 12.5, color: 'var(--text-muted)' }}>
-                    সব দোকান থেকে আদায়কৃত মাসিক চার্জের তালিকা
+                    সব দোকান থেকে প্রাপ্ত মাসিক চার্জ
                   </p>
                 </div>
                 <button
@@ -1056,7 +1315,7 @@ export default function SuperAdminApp({
                 </button>
               </div>
               <div className="table-wrap">
-                <table className="data-table">
+                <table className="data-table mobile-cards">
                   <thead>
                     <tr>
                       <th>তারিখ</th>
@@ -1077,21 +1336,17 @@ export default function SuperAdminApp({
                     ) : (
                       data.payments.map((p) => (
                         <tr key={p.id}>
-                          <td>{formatBnDateMedium(p.paidAt)}</td>
-                          <td>
+                          <td data-label="তারিখ">{formatBnDateMedium(p.paidAt)}</td>
+                          <td data-primary="true">
                             <strong>{p.shopName}</strong>
-                            <div style={{ fontSize: 12, color: 'var(--text-muted)' }}>
-                              {p.ownerName}
-                            </div>
+                            <div style={{ fontSize: 12, color: 'var(--text-muted)' }}>{p.ownerName}</div>
                           </td>
-                          <td>
-                            <span className="pill pill-brand">
-                              {getPlanByCode(p.planCode).nameBn}
-                            </span>
+                          <td data-label="প্যাকেজ">
+                            <span className="pill pill-brand">{getPlanByCode(p.planCode).nameBn}</span>
                           </td>
-                          <td>{p.billingMonth}</td>
-                          <td>{p.method}</td>
-                          <td className="text-right" style={{ fontWeight: 700, color: 'var(--green)' }}>
+                          <td data-label="বিলিং মাস">{p.billingMonth}</td>
+                          <td data-label="মাধ্যম">{p.method}</td>
+                          <td data-label="পরিমাণ" className="text-right" style={{ fontWeight: 700, color: 'var(--green)' }}>
                             {formatTaka(p.amount)}
                           </td>
                         </tr>
@@ -1102,8 +1357,137 @@ export default function SuperAdminApp({
               </div>
             </div>
           )}
+
+          {/* TAB 5: OWASP SECURITY & AUDIT LOGS */}
+          {activeTab === 'security' && (
+            <div style={{ display: 'flex', flexDirection: 'column', gap: 16 }}>
+              <div className="card card-pad">
+                <h3 style={{ fontSize: 17, fontWeight: 700, marginBottom: 10 }}>
+                  OWASP Top 10 সিকিউরিটি স্ট্যাটাস (সক্রিয় সুরক্ষা)
+                </h3>
+                <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(230px, 1fr))', gap: 10 }}>
+                  {[
+                    ['A01 Access Control', 'টেন্যান্ট shop_id আইসোলেশন + CSRF Origin চেক + সেশন রিভোকেশন'],
+                    ['A02 Cryptography', 'bcrypt (cost 12) হ্যাশিং + HMAC-SHA256 HttpOnly Secure কুকি'],
+                    ['A03 Injection & XSS', '১০০% Parameterized SQL + CSV ফর্মুলা ও অবতার MIME ভ্যালিডেশন'],
+                    ['A05 Security Headers', 'CSP, HSTS, X-Frame-Options: DENY, nosniff, Permissions-Policy'],
+                    ['A07 Auth & Brute-Force', 'লগইন রেট-লিমিটিং (৫ বার ভুলে ১৫ মিনিট লক) + token_version'],
+                    ['A09 Security Logging', 'লগইন, পাসওয়ার্ড পরিবর্তন ও পেমেন্ট অ্যাপ্রুভাল অডিট লগ'],
+                  ].map(([title, desc]) => (
+                    <div
+                      key={title}
+                      style={{
+                        background: 'var(--surface-subtle)',
+                        border: '1px solid var(--border)',
+                        borderRadius: 12,
+                        padding: 12,
+                      }}
+                    >
+                      <div style={{ display: 'flex', alignItems: 'center', gap: 6, color: 'var(--green)', fontWeight: 700, fontSize: 13.5 }}>
+                        <CheckCircle2 size={15} />
+                        {title}
+                      </div>
+                      <p style={{ fontSize: 12.5, color: 'var(--text-secondary)', marginTop: 4 }}>{desc}</p>
+                    </div>
+                  ))}
+                </div>
+              </div>
+
+              <div className="card" style={{ overflow: 'hidden' }}>
+                <div style={{ padding: '14px 18px', borderBottom: '1px solid var(--border)' }}>
+                  <h3 style={{ fontSize: 16, fontWeight: 700 }}>সাম্প্রতিক সিকিউরিটি অডিট লগ</h3>
+                </div>
+                <div className="table-wrap">
+                  <table className="data-table mobile-cards">
+                    <thead>
+                      <tr>
+                        <th>সময়</th>
+                        <th>ব্যবহারকারী</th>
+                        <th>অ্যাকশন</th>
+                        <th>বিবরণ</th>
+                        <th>IP</th>
+                      </tr>
+                    </thead>
+                    <tbody>
+                      {data.auditLogs.length === 0 ? (
+                        <tr>
+                          <td colSpan={5} style={{ textAlign: 'center', padding: 24, color: 'var(--text-muted)' }}>
+                            এখনও কোনো অডিট লগ নেই।
+                          </td>
+                        </tr>
+                      ) : (
+                        data.auditLogs.map((log) => (
+                          <tr key={log.id}>
+                            <td data-label="সময়">{formatBnDateMedium(log.createdAt)}</td>
+                            <td data-primary="true">
+                              <strong>{log.actorName}</strong>
+                              <span style={{ fontSize: 11.5, color: 'var(--text-muted)', marginLeft: 6 }}>
+                                ({log.actorRole})
+                              </span>
+                            </td>
+                            <td data-label="অ্যাকশন">
+                              <span
+                                className={`pill ${
+                                  log.action.includes('FAILED') || log.action.includes('RATE')
+                                    ? 'pill-red'
+                                    : 'pill-blue'
+                                }`}
+                              >
+                                {log.action}
+                              </span>
+                            </td>
+                            <td data-label="বিবরণ">{log.detail || '—'}</td>
+                            <td data-label="IP">
+                              <code style={{ fontSize: 12 }}>{log.ipAddress || '—'}</code>
+                            </td>
+                          </tr>
+                        ))
+                      )}
+                    </tbody>
+                  </table>
+                </div>
+              </div>
+            </div>
+          )}
         </main>
       </div>
+
+      {/* Super Admin Mobile Bottom Navigation */}
+      <nav className="mobile-bottom-nav cols-4" aria-label="অ্যাডমিন মোবাইল মেনু">
+        <button
+          className={`mobile-nav-btn ${activeTab === 'shops' ? 'active' : ''}`}
+          onClick={() => setActiveTab('shops')}
+        >
+          <Store size={19} />
+          <span>দোকান</span>
+        </button>
+        <button
+          className={`mobile-nav-btn ${activeTab === 'requests' ? 'active' : ''}`}
+          onClick={() => setActiveTab('requests')}
+        >
+          <Banknote size={19} />
+          <span>
+            রিকোয়েস্ট
+            {data.stats.pendingRequestsCount > 0
+              ? ` (${toBnDigits(data.stats.pendingRequestsCount)})`
+              : ''}
+          </span>
+        </button>
+        <button
+          className={`mobile-nav-btn ${activeTab === 'plans' ? 'active' : ''}`}
+          onClick={() => setActiveTab('plans')}
+        >
+          <Layers size={19} />
+          <span>প্যাকেজ</span>
+        </button>
+        <button
+          className={`mobile-nav-btn ${activeTab === 'security' ? 'active' : ''}`}
+          onClick={() => setActiveTab('security')}
+        >
+          <ShieldCheck size={19} />
+          <span>সিকিউরিটি</span>
+        </button>
+      </nav>
 
       {/* CREATE NEW SHOP MODAL */}
       {createOpen && (
@@ -1176,12 +1560,12 @@ export default function SuperAdminApp({
                     />
                   </div>
                   <div className="field">
-                    <label>লগইন পাসওয়ার্ড *</label>
+                    <label>লগইন পাসওয়ার্ড (কমপক্ষে ৬ অক্ষর) *</label>
                     <input
                       id="new-shop-password"
                       type="text"
                       className="input"
-                      placeholder="কমপক্ষে ৪ অক্ষর"
+                      placeholder="শক্তিশালী পাসওয়ার্ড দিন"
                       value={fPassword}
                       onChange={(e) => setFPassword(e.target.value)}
                       required
@@ -1212,16 +1596,15 @@ export default function SuperAdminApp({
                       checked={fEnforceLimit}
                       onChange={(e) => setFEnforceLimit(e.target.checked)}
                     />
-                    প্যাকেজ ক্রেতা-সীমা চালু রাখুন (সীমা পূর্ণ হলে আপগ্রেড লাগবে; বন্ধ রাখলে অটো-টিয়ার বিল হবে)
+                    প্যাকেজ ক্রেতা-সীমা চালু রাখুন
                   </label>
-
                   <label style={{ display: 'flex', alignItems: 'center', gap: 8, fontSize: 13.5 }}>
                     <input
                       type="checkbox"
                       checked={fSeedDemo}
                       onChange={(e) => setFSeedDemo(e.target.checked)}
                     />
-                    নমুনা (ডেমো) পণ্য ও ডেটা দিয়ে শুরু করুন (খালি দোকান চাইলে টিক দেবেন না)
+                    নমুনা (ডেমো) ডেটা দিয়ে শুরু করুন
                   </label>
                 </div>
               </div>
@@ -1240,7 +1623,7 @@ export default function SuperAdminApp({
                   className="btn btn-primary"
                   disabled={saving}
                 >
-                  {saving ? 'তৈরি হচ্ছে...' : 'দোকান অ্যাকাউন্ট তৈরি করুন'}
+                  {saving ? 'তৈরি হচ্ছে...' : 'দোকান তৈরি করুন'}
                 </button>
               </div>
             </form>
@@ -1248,7 +1631,7 @@ export default function SuperAdminApp({
         </div>
       )}
 
-      {/* EDIT SHOP & PACKAGE MODAL */}
+      {/* EDIT SHOP MODAL */}
       {editShop && (
         <div className="modal-backdrop" onClick={() => setEditShop(null)}>
           <div className="modal-box wide" onClick={(e) => e.stopPropagation()}>
@@ -1280,7 +1663,6 @@ export default function SuperAdminApp({
                     />
                   </div>
                 </div>
-
                 <div className="form-grid-2">
                   <div className="field">
                     <label>ফোন নম্বর</label>
@@ -1299,7 +1681,6 @@ export default function SuperAdminApp({
                     />
                   </div>
                 </div>
-
                 <div className="form-grid-2">
                   <div className="field">
                     <label>প্যাকেজ প্ল্যান</label>
@@ -1323,12 +1704,11 @@ export default function SuperAdminApp({
                       value={eStatus}
                       onChange={(e) => setEStatus(e.target.value as 'active' | 'suspended')}
                     >
-                      <option value="active">সক্রিয় (Active)</option>
-                      <option value="suspended">স্থগিত (Suspended)</option>
+                      <option value="active">সক্রিয়</option>
+                      <option value="suspended">স্থগিত</option>
                     </select>
                   </div>
                 </div>
-
                 <div className="form-grid-2">
                   <div className="field">
                     <label>বিলিং স্ট্যাটাস</label>
@@ -1354,7 +1734,6 @@ export default function SuperAdminApp({
                     />
                   </div>
                 </div>
-
                 <label style={{ display: 'flex', alignItems: 'center', gap: 8, fontSize: 13.5 }}>
                   <input
                     type="checkbox"
@@ -1363,13 +1742,12 @@ export default function SuperAdminApp({
                   />
                   প্যাকেজ ক্রেতা-সীমা চালু রাখুন
                 </label>
-
                 <div className="field">
-                  <label>নতুন পাসওয়ার্ড রিসেট (ঐচ্ছিক)</label>
+                  <label>নতুন পাসওয়ার্ড রিসেট (কমপক্ষে ৬ অক্ষর, ঐচ্ছিক)</label>
                   <input
                     type="text"
                     className="input"
-                    placeholder="পাসওয়ার্ড বদলাতে চাইলে লিখুন, না চাইলে খালি রাখুন"
+                    placeholder="না বদলাতে চাইলে খালি রাখুন"
                     value={eNewPassword}
                     onChange={(e) => setENewPassword(e.target.value)}
                   />
@@ -1384,7 +1762,7 @@ export default function SuperAdminApp({
                   বাতিল
                 </button>
                 <button type="submit" className="btn btn-primary" disabled={saving}>
-                  {saving ? 'সংরক্ষণ হচ্ছে...' : 'পরিবর্তন সংরক্ষণ করুন'}
+                  {saving ? 'সংরক্ষণ হচ্ছে...' : 'সংরক্ষণ করুন'}
                 </button>
               </div>
             </form>
@@ -1392,12 +1770,12 @@ export default function SuperAdminApp({
         </div>
       )}
 
-      {/* RECORD SUBSCRIPTION PAYMENT MODAL */}
+      {/* MANUAL SUBSCRIPTION PAYMENT MODAL */}
       {payShop && (
         <div className="modal-backdrop" onClick={() => setPayShop(null)}>
           <div className="modal-box" onClick={(e) => e.stopPropagation()}>
             <div className="modal-head">
-              <h3>মাসিক প্যাকেজ বিল আদায় – {payShop.shopName}</h3>
+              <h3>মাসিক বিল আদায় – {payShop.shopName}</h3>
               <button className="btn-icon" onClick={() => setPayShop(null)}>
                 <X size={18} />
               </button>
@@ -1422,7 +1800,6 @@ export default function SuperAdminApp({
                     ))}
                   </select>
                 </div>
-
                 <div className="form-grid-2">
                   <div className="field">
                     <label>টাকার পরিমাণ (৳)</label>
@@ -1436,7 +1813,7 @@ export default function SuperAdminApp({
                     />
                   </div>
                   <div className="field">
-                    <label>পেমেন্ট মাধ্যম</label>
+                    <label>মাধ্যম</label>
                     <select
                       className="select"
                       value={pMethod}
@@ -1450,7 +1827,6 @@ export default function SuperAdminApp({
                     </select>
                   </div>
                 </div>
-
                 <div className="form-grid-2">
                   <div className="field">
                     <label>বিলিং মাস</label>
@@ -1471,12 +1847,10 @@ export default function SuperAdminApp({
                     />
                   </div>
                 </div>
-
                 <div className="field">
-                  <label>নোট / ট্রানজেকশন আইডি</label>
+                  <label>নোট / TrxID</label>
                   <input
                     className="input"
-                    placeholder="যেমন: bKash TrxID..."
                     value={pNote}
                     onChange={(e) => setPNote(e.target.value)}
                   />
@@ -1499,7 +1873,7 @@ export default function SuperAdminApp({
         </div>
       )}
 
-      {/* CHANGE SUPER ADMIN PASSWORD MODAL */}
+      {/* ADMIN PASSWORD MODAL */}
       {passModalOpen && (
         <div className="modal-backdrop" onClick={() => setPassModalOpen(false)}>
           <div className="modal-box" onClick={(e) => e.stopPropagation()}>
@@ -1522,7 +1896,7 @@ export default function SuperAdminApp({
                   />
                 </div>
                 <div className="field">
-                  <label>নতুন পাসওয়ার্ড</label>
+                  <label>নতুন পাসওয়ার্ড (কমপক্ষে ৬ অক্ষর)</label>
                   <input
                     type="password"
                     className="input"

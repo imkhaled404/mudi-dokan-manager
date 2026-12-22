@@ -2,7 +2,14 @@ import { NextResponse } from 'next/server';
 import { getSuperAdminSession } from '@/lib/auth';
 import { query } from '@/lib/db';
 import { getEffectivePlan, type PlanCode } from '@/lib/plans';
-import type { AdminOverviewData, AdminShopSummary, SubscriptionPayment } from '@/lib/types';
+import type {
+  AdminOverviewData,
+  AdminShopSummary,
+  AuditLogEntry,
+  PaymentRequest,
+  PlatformPaymentSettings,
+  SubscriptionPayment,
+} from '@/lib/types';
 
 export async function GET() {
   const adminSession = await getSuperAdminSession();
@@ -11,7 +18,7 @@ export async function GET() {
   }
 
   try {
-    const [adminRes, shopsRes, paymentsRes] = await Promise.all([
+    const [adminRes, shopsRes, paymentsRes, platformRes, payReqRes, auditRes] = await Promise.all([
       query('SELECT id, username, full_name FROM super_admins WHERE id = $1 LIMIT 1', [
         adminSession.userId,
       ]),
@@ -37,6 +44,19 @@ export async function GET() {
         LEFT JOIN shop_settings s ON s.id = sp.shop_id
         ORDER BY sp.paid_at DESC, sp.id DESC
         LIMIT 200
+      `),
+      query(`SELECT * FROM platform_settings WHERE id = 1 LIMIT 1`),
+      query(`
+        SELECT pr.*, s.shop_name, s.owner_name
+        FROM payment_requests pr
+        LEFT JOIN shop_settings s ON s.id = pr.shop_id
+        ORDER BY CASE WHEN pr.status = 'pending' THEN 0 ELSE 1 END, pr.created_at DESC
+        LIMIT 100
+      `),
+      query(`
+        SELECT * FROM audit_logs
+        ORDER BY created_at DESC, id DESC
+        LIMIT 50
       `),
     ]);
 
@@ -87,6 +107,48 @@ export async function GET() {
       paidAt: new Date(r.paid_at).toISOString(),
     }));
 
+    const pRow = platformRes.rows[0] || {};
+    const platformSettings: PlatformPaymentSettings = {
+      bkashNumber: pRow.bkash_number || '01700-000000',
+      bkashType: pRow.bkash_type || 'পার্সোনাল (Send Money)',
+      nagadNumber: pRow.nagad_number || '01800-000000',
+      nagadType: pRow.nagad_type || 'পার্সোনাল (Send Money)',
+      rocketNumber: pRow.rocket_number || '',
+      supportPhone: pRow.support_phone || '01700-000000',
+      paymentInstruction:
+        pRow.payment_instruction ||
+        'বিকাশ বা নগদে নির্ধারিত মাসিক ফি পাঠিয়ে নিচে আপনার প্রেরক নম্বর ও ট্রানজেকশন আইডি (TrxID) জমা দিন।',
+    };
+
+    const paymentRequests: PaymentRequest[] = payReqRes.rows.map((r) => ({
+      id: r.id,
+      shopId: r.shop_id,
+      shopName: r.shop_name || '',
+      ownerName: r.owner_name || '',
+      planCode: r.plan_code,
+      amount: Number(r.amount),
+      billingMonth: r.billing_month,
+      method: r.method,
+      senderPhone: r.sender_phone,
+      trxId: r.trx_id,
+      note: r.note || '',
+      status: r.status,
+      adminNote: r.admin_note || '',
+      createdAt: new Date(r.created_at).toISOString(),
+      reviewedAt: r.reviewed_at ? new Date(r.reviewed_at).toISOString() : null,
+    }));
+
+    const auditLogs: AuditLogEntry[] = auditRes.rows.map((r) => ({
+      id: r.id,
+      actorRole: r.actor_role,
+      actorName: r.actor_name,
+      shopId: r.shop_id,
+      action: r.action,
+      detail: r.detail || '',
+      ipAddress: r.ip_address || '',
+      createdAt: new Date(r.created_at).toISOString(),
+    }));
+
     const now = new Date();
     const collectedThisMonth = payments
       .filter((p) => {
@@ -101,6 +163,7 @@ export async function GET() {
     const dueShopsCount = activeShops.filter(
       (s) => s.monthlyFee > 0 && s.billingStatus !== 'paid'
     ).length;
+    const pendingRequestsCount = paymentRequests.filter((r) => r.status === 'pending').length;
 
     const payload: AdminOverviewData = {
       admin: {
@@ -110,6 +173,9 @@ export async function GET() {
       },
       shops,
       payments,
+      platformSettings,
+      paymentRequests,
+      auditLogs,
       stats: {
         totalShops: shops.length,
         activeShops: activeShops.length,
@@ -118,6 +184,7 @@ export async function GET() {
         estimatedMrr,
         collectedThisMonth,
         dueShopsCount,
+        pendingRequestsCount,
       },
     };
 
